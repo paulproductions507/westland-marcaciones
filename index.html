@@ -1314,6 +1314,18 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
             <div id="banco-detalle" style="margin-top:10px"></div>
           </div></div>
 
+          <div class="asec"><div class="ashdr" data-ac="ac-repo"><span>⏳ Tiempo a favor — reposiciones aprobadas</span><span class="ach">▾</span></div>
+          <div class="asbdy" id="ac-repo">
+            <div style="font-size:11.5px;color:var(--mt);margin-bottom:10px;line-height:1.5">El tiempo que un colaborador se queda de más <strong>ya no cubre solo</strong> sus llegadas tarde o salidas temprano. Solo cubre los días que tú apruebes: aquí, desde 🔔 Solicitudes (cuando el colaborador lo pide) o con el botón ✅ Conceder de la Vista Semanal. Se usa únicamente hasta lo que tenga de sobra esa semana.</div>
+            <div class="fg"><label>Colaborador</label><select class="fc" id="repo-user"></select></div>
+            <div class="fg"><label>Día a cubrir</label><input type="date" class="fc" id="repo-fecha"></div>
+            <div class="fg"><label>Minutos máximos a cubrir (vacío = todo lo que alcance)</label><input type="number" class="fc" id="repo-min" min="1" placeholder="Ej. 30"></div>
+            <div class="fg"><label>Motivo / comentario</label><input type="text" class="fc" id="repo-motivo" placeholder="Ej. Llegó tarde por un trámite autorizado"></div>
+            <button class="btn bp bsm" id="btn-repo-add" type="button" style="width:auto">✅ Conceder reposición</button>
+            <div style="font-size:11.5px;font-weight:800;margin:14px 0 6px">Reposiciones concedidas (últimos 45 días)</div>
+            <div id="repo-list"></div>
+          </div></div>
+
           <div class="asec"><div class="ashdr" data-ac="ac-deuda"><span>⏱ Horas por reponer (horas que ellos deben)</span><span class="ach">▾</span></div>
           <div class="asbdy" id="ac-deuda">
             <div id="deuda-resumen-wrap" style="background:var(--bg);border:1px solid var(--ac);border-radius:var(--rs);padding:10px;margin-bottom:12px">
@@ -1346,7 +1358,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
             <button class="btn bp bsm" id="btn-deuda-calc" type="button" style="width:auto;margin-top:4px">🔄 Calcular lo que deben</button>
             <div id="deuda-calc" style="margin-top:10px"></div>
             <div class="fg"><label>Empiezan a reponer desde (día)</label><input type="date" class="fc" id="deuda-inicio"></div>
-            <div class="fg"><label>Hasta (último día para reponer)</label><input type="date" class="fc" id="deuda-hasta"><div style="font-size:11px;color:var(--mt);margin-top:4px;line-height:1.45">Entre “desde” y “hasta” el colaborador puede marcar su <strong>Salida Final después de su hora de salida</strong>, hasta lo que debe + 10 min de tolerancia (ej. turno 8–5 y debe 1 h: puede marcar hasta las 6:10 pm). Fuera de esas fechas rige la regla normal de 10 min.</div></div>
+            <div class="fg"><label>Hasta (último día para reponer)</label><input type="date" class="fc" id="deuda-hasta"><div style="font-size:11px;color:var(--mt);margin-top:4px;line-height:1.45">Entre “desde” y “hasta” el colaborador puede marcar su <strong>Salida Final después de su hora de salida</strong>, hasta lo que debe + 10 min de tolerancia (ej. turno 8–5 y debe 1 h: puede marcar hasta las 6:10 pm). Fuera de esas fechas rige la regla normal de 10 min.<br>✅ <strong>Pago automático:</strong> lo que deben se descuenta solo del tiempo que se queden de más (también del sobrante de la semana en que quedaron debiendo) y no vence: aunque pase esta fecha, sigue pagándose con cualquier tiempo excedido hasta quedar en cero.</div></div>
             <div class="fg"><label>Motivo / comentario</label><input type="text" class="fc" id="deuda-motivo" placeholder="ej. Domingo trabajaron de 11 a 5"></div>
             <button class="btn bp bsm" id="btn-deuda-add" type="button" style="width:auto;margin-top:4px">💾 Registrar horas por reponer</button>
             <div id="deuda-status" style="font-size:11px;color:var(--mt);margin-top:7px;white-space:pre-line"></div>
@@ -2445,6 +2457,9 @@ const JORNADA_FLEX=["provira","aalvarado","ihceballos","jthomas"];
 // ROLES
 const SUPERADMIN="provira";
 const ADMINS=["provira","aalvarado","ihceballos"];
+// SUPER ADMINISTRADORES: pueden crear, editar y dar de baja (eliminar) usuarios. Para agregar o quitar uno, edita solo esta lista.
+const SUPERADMINS=["provira","ihceballos","aalvarado"];
+const esSuperAdmin=u=>SUPERADMINS.includes(u);
 const GERENTES=["jdecerega","aojo"]; // Gerente: solo reportes + datos bancarios de colaboradores
 
 const DEF_AVT="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Ccircle cx='40' cy='40' r='40' fill='%23004454'/%3E%3Ccircle cx='40' cy='32' r='14' fill='%2300c9a7'/%3E%3Cellipse cx='40' cy='70' rx='22' ry='16' fill='%2300c9a7'/%3E%3C/svg%3E";
@@ -4445,30 +4460,95 @@ async function loadTurnosAdmin(){
 el('tsem-prev')?.addEventListener('click',async()=>{_turnosSemLun=addDaysISO(_turnosSemLun||semanaPorDefectoLun(),-7);await cargarSemanaTurnos();});
 el('tsem-next')?.addEventListener('click',async()=>{_turnosSemLun=addDaysISO(_turnosSemLun||semanaPorDefectoLun(),7);await cargarSemanaTurnos();});
 el('tsem-fijar')?.addEventListener('click',fijarSemanaTurnos);
-// ══ ROTACIÓN AUTOMÁTICA DE TURNOS (T1 / T2) ══════════════════════════════════════════════════
-// Firebase: meta_v1/turnos_rotacion = {t1,t2,fijosT1:[user],noJuntos:[user],participantes:[user],patrones:[{t1:[user]}]}
-// Cada patrón = quiénes van en el Turno 1 ese día de trabajo (el resto de participantes va en el Turno 2).
-// Lunes–Viernes se recorre la secuencia de patrones en orden, saltando feriados (ej. martes feriado: Lun=P1, Mié=P2, Jue=P3, Vie=P4).
-// Sábado y domingo NO se tocan (se configuran a mano). Al aplicar, queda programado solo para la semana elegida arriba.
+// ══ ROTACIÓN AUTOMÁTICA DE TURNOS (T1 / T2) — VERSIÓN SIMPLE ═════════════════════════════════
+// Firebase: meta_v1/turnos_rotacion = {t1,t2,fijosT1:[user],noJuntos:[user],participantes:[user],soloSemana:[user],cubreSabado:[user]}
+// CÓMO FUNCIONA (todo es automático, ya no hay que armar patrones a mano):
+//  1) Los participantes (menos los "siempre Turno 1") se reparten solos en dos grupos del mismo tamaño: GRUPO A y GRUPO B.
+//  2) Los de "Nunca juntos" (Ijhan y Joel Thomas) quedan SIEMPRE en grupos distintos, por eso nunca coinciden en un turno.
+//  3) El grupo que va en el Turno 1 el lunes va en el Turno 2 el martes, Turno 1 el miércoles, Turno 2 el jueves,
+//     Turno 1 el viernes y Turno 2 el sábado. El otro grupo hace lo contrario.
+//  4) Los "siempre Turno 1" (Armando) van en el Turno 1 todos los días, sin importar el grupo.
+//  5) Un feriado no cuenta como día de alternancia; quien tenga día libre sale de la lista ese día y la alternancia sigue igual.
+//  6) La semana siguiente continúa donde quedó la anterior (si el sábado un grupo estuvo en el Turno 2, el lunes va en el Turno 1).
+//  Sábado: no van los de "solo lunes a viernes"; quienes "cubren el sábado" van en el Turno 2. El domingo no se toca.
 const ROT_PATH=`${META}/turnos_rotacion`;
-let ROT={t1:'',t2:'',fijosT1:[],noJuntos:[],participantes:[],soloSemana:[],cubreSabado:[],patrones:[],alternar:true,semanaBase:''};
+let ROT={t1:'',t2:'',fijosT1:[],noJuntos:[],participantes:[],soloSemana:[],cubreSabado:[]};
 let _rotAbierto=false,_rotSinGuardar=false;
 const rotNorm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const rotArr=v=>Array.isArray(v)?v.filter(Boolean):Object.values(v||{}).filter(Boolean);
 function rotBuscar(colab,...claves){const u=colab.find(c=>{const t=rotNorm((c.nombre||'')+' '+(c.user||''));return claves.every(k=>t.includes(k));});return u?u.user:null;}
-function rotSiguiente(cfg){
-  const part=cfg.participantes||[];
-  const n1=cfg.patrones.length?cfg.patrones[0].t1.length:Math.ceil(part.length/2);
-  const prev=new Set(cfg.patrones.length?cfg.patrones[cfg.patrones.length-1].t1:[]);
-  const cnt={};part.forEach(u=>cnt[u]=0);cfg.patrones.forEach(p=>p.t1.forEach(u=>{if(u in cnt)cnt[u]++;}));
-  const f2=cfg.fijosT2||[];
-  const t1=[];(cfg.fijosT1||[]).forEach(u=>{if(part.includes(u))t1.push(u);});
-  const nj=(cfg.noJuntos||[]).filter(u=>part.includes(u));
-  const njOk=nj.filter(u=>!f2.includes(u));
-  if(njOk.length){const cand=njOk.filter(u=>!prev.has(u));const pick=(cand.length?cand:njOk).slice().sort((a,b)=>cnt[a]-cnt[b])[0];t1.push(pick);}
-  const resto=part.filter(u=>!t1.includes(u)&&!nj.includes(u)&&!f2.includes(u));
-  resto.sort((a,b)=>((prev.has(a)?1:0)-(prev.has(b)?1:0))||(cnt[a]-cnt[b]));
-  while(t1.length<n1&&resto.length)t1.push(resto.shift());
-  return{t1};
+function rotNombre(u){const c=(_turnosColabCache||[]).find(x=>x.user===u);return c?c.nombre:u;}
+// Reparte a los que rotan en dos grupos parejos. "Nunca juntos" → un grupo cada uno; los de "solo L–V" también se reparten parejo
+// entre los dos grupos para que el sábado quede equilibrado.
+function rotGrupos(cfg){
+  const exist=new Set((_turnosColabCache||[]).map(c=>c.user)),ok=u=>!exist.size||exist.has(u);
+  const part=(cfg.participantes||[]).filter(ok);
+  const fijos=(cfg.fijosT1||[]).filter(u=>part.includes(u));
+  const rota=part.filter(u=>!fijos.includes(u));
+  const nj=(cfg.noJuntos||[]).filter(u=>rota.includes(u));
+  const solo=(cfg.soloSemana||[]).filter(u=>rota.includes(u)&&!nj.includes(u));
+  const resto=rota.filter(u=>!nj.includes(u)&&!solo.includes(u));
+  const A=[],B=[];
+  const poner=(u,lista)=>{
+    const a=A.filter(x=>lista.includes(x)).length,b=B.filter(x=>lista.includes(x)).length;
+    const enA=a!==b?a<b:(A.length!==B.length?A.length<B.length:true);
+    (enA?A:B).push(u);
+  };
+  nj.forEach(u=>poner(u,nj));
+  solo.forEach(u=>poner(u,solo));
+  resto.forEach(u=>{(A.length<=B.length?A:B).push(u);});
+  const ord=g=>g.slice().sort((x,y)=>part.indexOf(x)-part.indexOf(y));
+  return{A:ord(A),B:ord(B),fijos};
+}
+// Arma lunes→sábado. aEnT1 = true si el Grupo A va en el Turno 1 el primer día trabajado de la semana.
+function rotArmarPlan(cfg,lun,fer,libres,aEnT1){
+  const g=rotGrupos(cfg),solo=new Set(cfg.soloSemana||[]),cubre=cfg.cubreSabado||[];
+  const plan=[];let a1=aEnT1;
+  for(let i=0;i<6;i++){
+    const dia=DIA_KEYS[i],f=addDaysISO(lun,i),sab=(i===5);
+    if(fer.includes(f)){plan.push({dia,f,feriado:true,a:[],b:[],libres:[]});continue;}
+    const l=libres[f]||{};
+    let t1=[...g.fijos,...(a1?g.A:g.B)],t2=[...(a1?g.B:g.A)];
+    if(sab){
+      t1=t1.filter(u=>!solo.has(u));t2=t2.filter(u=>!solo.has(u));
+      cubre.forEach(u=>{t1=t1.filter(x=>x!==u);if(!t2.includes(u))t2.push(u);});
+    }
+    plan.push({dia,f,sab,grupoT1:a1?'A':'B',a:t1.filter(u=>!l[u]),b:t2.filter(u=>!l[u]),libres:[...t1,...t2].filter(u=>l[u])});
+    a1=!a1;
+  }
+  return plan;
+}
+// Revisa las reglas fijas sobre un plan ya armado: devuelve la lista de problemas (vacía = todo bien).
+function rotVerificarPlan(cfg,plan){
+  const errs=[],nj=cfg.noJuntos||[],fijos=cfg.fijosT1||[];
+  plan.filter(p=>!p.feriado).forEach(p=>{
+    const d=DIA_NOMBRE[p.dia];
+    const a=nj.filter(u=>p.a.includes(u)),b=nj.filter(u=>p.b.includes(u));
+    if(a.length>1)errs.push(`${d}: ${a.map(rotNombre).join(' y ')} quedarían juntos en el Turno 1`);
+    if(b.length>1)errs.push(`${d}: ${b.map(rotNombre).join(' y ')} quedarían juntos en el Turno 2`);
+    fijos.forEach(u=>{if(p.b.includes(u))errs.push(`${d}: ${rotNombre(u)} debe ir siempre en el Turno 1`);});
+  });
+  return errs;
+}
+// Validaciones de la configuración (antes de guardar o aplicar)
+function rotValidarCfg(cfg){
+  const errs=[],nj=(cfg.noJuntos||[]).filter(u=>(cfg.participantes||[]).includes(u)),fijos=cfg.fijosT1||[];
+  if(!cfg.t1||!cfg.t2||cfg.t1===cfg.t2)errs.push('Elige dos turnos distintos (Turno 1 y Turno 2)');
+  if(!(cfg.participantes||[]).length)errs.push('Marca al menos un participante');
+  if(nj.length>2)errs.push('"Nunca juntos": elige máximo 2 personas (uno va en cada grupo)');
+  nj.forEach(u=>{if(fijos.includes(u))errs.push(`${rotNombre(u)} está en "Siempre Turno 1" y también en "Nunca juntos": quítalo de uno de los dos`);});
+  return errs;
+}
+// Asegura las reglas fijas del departamento si faltaran en lo guardado: Armando siempre en Turno 1; Ijhan y Joel Thomas nunca juntos.
+function rotAsegurarReglas(colab){
+  let cambio=false;
+  const byUser=u=>colab.some(c=>c.user===u)?u:null;
+  const arm=byUser('aalvarado')||rotBuscar(colab,'armando');
+  const ij=byUser('ihceballos')||rotBuscar(colab,'ijhan')||rotBuscar(colab,'ceballos');
+  const jo=byUser('jthomas')||rotBuscar(colab,'joel')||rotBuscar(colab,'thomas');
+  if(arm&&ROT.participantes.includes(arm)&&!ROT.fijosT1.includes(arm)){ROT.fijosT1.push(arm);cambio=true;}
+  [ij,jo].forEach(u=>{if(u&&ROT.participantes.includes(u)&&!ROT.noJuntos.includes(u)){ROT.noJuntos.push(u);cambio=true;}});
+  return cambio;
 }
 function rotDefault(colab,turnos){
   const ids=ordenarIdsTurnos(turnos);
@@ -4477,36 +4557,21 @@ function rotDefault(colab,turnos){
   const arm=rotBuscar(colab,'armando'),jg=rotBuscar(colab,'juan','gonz'),jc=rotBuscar(colab,'ceballos'),
         jo=rotBuscar(colab,'joel')||rotBuscar(colab,'thom'),ir=rotBuscar(colab,'irving')||rotBuscar(colab,'santamar'),ja=rotBuscar(colab,'jaime');
   const f=a=>a.filter(Boolean);
-  const cfg={t1,t2,fijosT1:f([arm]),noJuntos:f([jc,jo]),participantes:f([arm,jg,jc,jo,ir,ja]),soloSemana:f([ir]),cubreSabado:f([rotBuscar(colab,'provira')]),patrones:[]};
-  cfg.patrones=[{t1:f([arm,jg,jc])},{t1:f([arm,jo,ja])},{t1:f([arm,jc,jg])}];
-  cfg.patrones.push(rotSiguiente(cfg));
-  return cfg;
+  return{t1,t2,fijosT1:f([arm]),noJuntos:f([jc,jo]),participantes:f([arm,jg,jc,jo,ir,ja]),soloSemana:f([ir]),cubreSabado:f([rotBuscar(colab,'provira')])};
 }
 async function rotInit(){
   const colab=_turnosColabCache||[],turnos=_turnosCache||{};
   let cfg=null;try{const s=await get(R(db,ROT_PATH));if(s.exists())cfg=s.val();}catch(e){}
   if(cfg){
-    ROT={t1:cfg.t1||'',t2:cfg.t2||'',fijosT1:cfg.fijosT1||[],noJuntos:cfg.noJuntos||[],participantes:cfg.participantes||[],
-      soloSemana:Object.values(cfg.soloSemana||{}),cubreSabado:Object.values(cfg.cubreSabado||{}),
-      patrones:Object.values(cfg.patrones||{}).map(p=>({t1:Object.values((p&&p.t1)||{})})),
-      alternar:cfg.alternar!==false,semanaBase:cfg.semanaBase||''};
+    ROT={t1:cfg.t1||'',t2:cfg.t2||'',fijosT1:rotArr(cfg.fijosT1),noJuntos:rotArr(cfg.noJuntos),participantes:rotArr(cfg.participantes),
+      soloSemana:rotArr(cfg.soloSemana),cubreSabado:rotArr(cfg.cubreSabado)};
     _rotSinGuardar=false;
     if(cfg.soloSemana===undefined&&cfg.cubreSabado===undefined){const d=rotDefault(colab,turnos);ROT.soloSemana=d.soloSemana;ROT.cubreSabado=d.cubreSabado;_rotSinGuardar=true;}
+    if(cfg.patrones!==undefined)_rotSinGuardar=true; // config vieja con patrones manuales: al guardar se limpia
   }else{ROT=rotDefault(colab,turnos);_rotSinGuardar=true;}
+  if(rotAsegurarReglas(colab))_rotSinGuardar=true;
   rotRender();
 }
-function rotValidarPatron(p,partOv,fijosT2){
-  const errs=[],part=partOv||ROT.participantes,t1=new Set(p.t1.filter(u=>part.includes(u)));
-  (fijosT2||[]).forEach(u=>{if(t1.has(u))errs.push(`${rotNombre(u)} debe ir en el Turno 2`);});
-  ROT.fijosT1.filter(u=>part.includes(u)).forEach(u=>{if(!t1.has(u))errs.push(`${rotNombre(u)} debe ir en el Turno 1`);});
-  const nj=ROT.noJuntos.filter(u=>part.includes(u));
-  const a=nj.filter(u=>t1.has(u)),b=nj.filter(u=>!t1.has(u));
-  if(a.length>1)errs.push(`${a.map(rotNombre).join(' y ')} no pueden ir juntos en el Turno 1`);
-  if(b.length>1)errs.push(`${b.map(rotNombre).join(' y ')} no pueden ir juntos en el Turno 2`);
-  if(!t1.size)errs.push('El Turno 1 está vacío');
-  return errs;
-}
-function rotNombre(u){const c=(_turnosColabCache||[]).find(x=>x.user===u);return c?c.nombre:u;}
 function rotRender(){
   const body=el('rot-body');if(!body)return;
   const colab=_turnosColabCache||[],turnos=_turnosCache||{},ids=ordenarIdsTurnos(turnos);
@@ -4515,112 +4580,105 @@ function rotRender(){
   const grid=(k,sel,lista)=>`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 10px;background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);padding:7px 10px">${lista.map(u=>lbl(k,u,sel.includes(u.user))).join('')||'<span style="font-size:12px;color:var(--mt)">—</span>'}</div>`;
   const part=colab.filter(u=>ROT.participantes.includes(u.user));
   const titulo=t=>`<div style="font-size:11px;font-weight:700;color:var(--mt);text-transform:uppercase;letter-spacing:.6px;margin:10px 0 5px">${t}</div>`;
-  let h=`<div style="font-size:11.5px;color:var(--mt);line-height:1.5;margin-bottom:8px">Reparte a los participantes entre el Turno 1 y el Turno 2 siguiendo una secuencia de patrones (Lun→Vie). Saltea los feriados y a quien tenga día libre. El sábado se arma por reglas (sin los de “solo lunes a viernes” y con quien lo cubre en el Turno 2); el domingo no se toca.${_rotSinGuardar?' <strong style="color:var(--wn)">Configuración sugerida sin guardar: revísala y toca “Guardar”.</strong>':''}</div>`;
+  const nombres=a=>a.map(rotNombre).join(', ')||'—';
+  const errs=rotValidarCfg(ROT);
+  let h=`<div style="font-size:12px;color:var(--tx);line-height:1.55;margin-bottom:8px;background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);padding:9px 11px"><strong>¿Cómo funciona?</strong><br>
+    1️⃣ Los participantes se reparten solos en <strong>Grupo A</strong> y <strong>Grupo B</strong>, del mismo tamaño.<br>
+    2️⃣ El grupo que va en el Turno 1 el lunes, va en el Turno 2 el martes, en el Turno 1 el miércoles, y así hasta el sábado. El otro grupo hace lo contrario.<br>
+    3️⃣ Los de <em>"Siempre Turno 1"</em> (Armando) van en el Turno 1 todos los días.<br>
+    4️⃣ Los de <em>"Nunca juntos"</em> (Ijhan y Joel Thomas) quedan en grupos distintos, así que jamás coinciden en el mismo turno.<br>
+    5️⃣ La semana siguiente continúa donde quedó la anterior. Feriados y días libres no rompen la alternancia.${_rotSinGuardar?'<br><strong style="color:var(--wn)">Configuración sin guardar: revísala y toca “Guardar”.</strong>':''}</div>`;
   h+=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><div style="font-size:11px;color:var(--mt);margin-bottom:3px">Turno 1</div><select class="fc rot-sel" data-k="t1">${optT(ROT.t1)}</select></div><div><div style="font-size:11px;color:var(--mt);margin-bottom:3px">Turno 2</div><select class="fc rot-sel" data-k="t2">${optT(ROT.t2)}</select></div></div>`;
   h+=titulo('Participantes en la rotación')+grid('part',ROT.participantes,colab);
-  h+=titulo('Siempre en el Turno 1')+grid('fijos',ROT.fijosT1,part);
-  h+=titulo('Nunca juntos en el mismo turno (uno en cada turno)')+grid('nj',ROT.noJuntos,part);
+  h+=titulo('Siempre en el Turno 1 (reglas fijas)')+grid('fijos',ROT.fijosT1,part);
+  h+=titulo('Nunca juntos en el mismo turno (máximo 2 personas)')+grid('nj',ROT.noJuntos,part);
   h+=titulo('Solo trabajan lunes a viernes (no sábado)')+grid('solo',ROT.soloSemana,part);
-  h+=titulo('Cubren el sábado en el Turno 2 (cierre), en lugar de los de arriba')+grid('cubre',ROT.cubreSabado,colab);
-  h+=titulo('Semana a semana')+`<label style="display:flex;align-items:flex-start;gap:7px;cursor:pointer;font-size:12.5px;line-height:1.45"><input type="checkbox" class="rot-ck" data-k="alt" ${ROT.alternar!==false?'checked':''} style="width:auto;accent-color:var(--ac);margin-top:2px;flex-shrink:0"><span>Rotar los patrones cada semana: lo que tocó el lunes pasa al martes, el martes al miércoles… (el último pasa al lunes) para que todos tengan equilibrio de turnos.</span></label>`;
-  h+=titulo('Patrones de lunes a viernes (marcados = Turno 1, el resto = Turno 2)');
-  ROT.patrones.forEach((p,i)=>{
-    const errs=rotValidarPatron(p);
-    const n1=p.t1.filter(u=>ROT.participantes.includes(u)).length;
-    h+=`<div style="background:var(--sf);border:1px solid ${errs.length?'var(--dn)':'var(--bd)'};border-radius:var(--rs);padding:8px 10px;margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><strong style="font-size:13px">Patrón ${i+1}</strong><span style="font-size:11px;color:var(--mt)">T1: ${n1} · T2: ${part.length-n1}</span><button type="button" class="btn bd bsm" data-act="del:${i}" style="width:auto;font-size:11px;padding:3px 9px;margin-left:auto">✕</button></div>${grid('pat:'+i,p.t1,part)}${errs.length?`<div style="font-size:11.5px;color:var(--dn);margin-top:5px;font-weight:700">⚠ ${errs.map(escHtml).join(' · ')}</div>`:''}</div>`;
-  });
-  h+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn bg bsm" data-act="add" style="width:auto">➕ Generar patrón siguiente (por reglas)</button><button type="button" class="btn bg bsm" data-act="addv" style="width:auto">➕ Patrón en blanco</button></div>`;
+  h+=titulo('Cubren el sábado en el Turno 2 (cierre)')+grid('cubre',ROT.cubreSabado,colab);
+  if(errs.length)h+=`<div style="font-size:11.5px;color:var(--dn);margin-top:8px;font-weight:700">⚠ ${errs.map(escHtml).join(' · ')}</div>`;
+  else{
+    const g=rotGrupos(ROT),plan=rotArmarPlan(ROT,'2024-01-01',[],{},true),pe=rotVerificarPlan(ROT,plan);
+    h+=titulo('Así quedan los grupos (automático)');
+    h+=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rs);padding:8px 10px"><div style="font-size:12px;font-weight:800;margin-bottom:3px">🟢 Grupo A <span style="font-weight:400;color:var(--mt)">(${g.A.length})</span></div><div style="font-size:12px;line-height:1.5">${escHtml(nombres(g.A))}</div></div><div style="background:var(--sf);border:1px solid var(--bd);border-radius:var(--rs);padding:8px 10px"><div style="font-size:12px;font-weight:800;margin-bottom:3px">🔵 Grupo B <span style="font-weight:400;color:var(--mt)">(${g.B.length})</span></div><div style="font-size:12px;line-height:1.5">${escHtml(nombres(g.B))}</div></div></div>`;
+    if(g.fijos.length)h+=`<div style="font-size:12px;margin-top:6px">📌 Siempre en el Turno 1: <strong>${escHtml(nombres(g.fijos))}</strong></div>`;
+    h+=titulo('Ejemplo de una semana normal (sin feriados ni días libres)');
+    h+=`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr><th style="text-align:left;padding:4px 6px;border:1px solid var(--bd)">Día</th><th style="text-align:left;padding:4px 6px;border:1px solid var(--bd)">Turno 1</th><th style="text-align:left;padding:4px 6px;border:1px solid var(--bd)">Turno 2</th></tr>${plan.map(p=>`<tr><td style="padding:4px 6px;border:1px solid var(--bd);white-space:nowrap">${DIA_NOMBRE[p.dia]}</td><td style="padding:4px 6px;border:1px solid var(--bd)">${escHtml(nombres(p.a))}</td><td style="padding:4px 6px;border:1px solid var(--bd)">${escHtml(nombres(p.b))}</td></tr>`).join('')}</table></div>`;
+    h+=pe.length?`<div style="font-size:11.5px;color:var(--dn);margin-top:6px;font-weight:700">⚠ ${pe.map(escHtml).join(' · ')}</div>`:`<div style="font-size:11.5px;color:var(--ac);margin-top:6px;font-weight:700">✅ Se cumplen las reglas: Armando siempre en Turno 1 y los de “Nunca juntos” jamás coinciden.</div>`;
+  }
   h+=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button type="button" class="btn bg bsm" data-act="save" style="width:auto">💾 Guardar configuración</button><button type="button" class="btn bp bsm" data-act="apply" style="width:auto">▶ Aplicar a la semana de arriba</button></div>`;
   body.innerHTML=h;
 }
 el('rot-det')?.addEventListener('toggle',()=>{_rotAbierto=el('rot-det').open;});
 el('rot-body')?.addEventListener('change',e=>{
   const t=e.target;
-  if(t.classList.contains('rot-sel')){ROT[t.dataset.k]=t.value;_rotSinGuardar=true;return;}
+  if(t.classList.contains('rot-sel')){ROT[t.dataset.k]=t.value;_rotSinGuardar=true;rotRender();return;}
   if(!t.classList.contains('rot-ck'))return;
   const k=t.dataset.k,u=t.dataset.u,on=t.checked;
   const tog=a=>{const s=new Set(a);on?s.add(u):s.delete(u);return[...s];};
-  if(k==='part'){ROT.participantes=tog(ROT.participantes);if(!on){ROT.fijosT1=ROT.fijosT1.filter(x=>x!==u);ROT.noJuntos=ROT.noJuntos.filter(x=>x!==u);ROT.soloSemana=ROT.soloSemana.filter(x=>x!==u);ROT.patrones.forEach(p=>{p.t1=p.t1.filter(x=>x!==u);});}}
+  if(k==='part'){ROT.participantes=tog(ROT.participantes);if(!on){ROT.fijosT1=ROT.fijosT1.filter(x=>x!==u);ROT.noJuntos=ROT.noJuntos.filter(x=>x!==u);ROT.soloSemana=ROT.soloSemana.filter(x=>x!==u);}}
   else if(k==='fijos')ROT.fijosT1=tog(ROT.fijosT1);
   else if(k==='nj')ROT.noJuntos=tog(ROT.noJuntos);
   else if(k==='solo')ROT.soloSemana=tog(ROT.soloSemana);
   else if(k==='cubre')ROT.cubreSabado=tog(ROT.cubreSabado);
-  else if(k==='alt')ROT.alternar=on;
-  else if(k.startsWith('pat:')){const p=ROT.patrones[+k.slice(4)];p.t1=tog(p.t1);}
   _rotSinGuardar=true;rotRender();
 });
 async function rotGuardar(silencioso){
-  const bad=[];ROT.patrones.forEach((p,i)=>{const e=rotValidarPatron(p);if(e.length)bad.push(`Patrón ${i+1}: ${e.join(', ')}`);});
-  if(bad.length){toast('⚠ Corrige las reglas antes de guardar: '+bad.join(' | '),'err',8000);return false;}
-  if(!ROT.t1||!ROT.t2||ROT.t1===ROT.t2){toast('Elige dos turnos distintos (Turno 1 y Turno 2)','err');return false;}
-  if(!ROT.patrones.length){toast('Agrega al menos un patrón','err');return false;}
-  await set(R(db,ROT_PATH),{t1:ROT.t1,t2:ROT.t2,fijosT1:ROT.fijosT1,noJuntos:ROT.noJuntos,participantes:ROT.participantes,soloSemana:ROT.soloSemana,cubreSabado:ROT.cubreSabado,patrones:ROT.patrones.map(p=>({t1:p.t1})),alternar:ROT.alternar!==false,semanaBase:ROT.semanaBase||null});
+  const errs=rotValidarCfg(ROT);
+  if(errs.length){toast('⚠ Corrige antes de guardar: '+errs.join(' | '),'err',8000);return false;}
+  const pe=rotVerificarPlan(ROT,rotArmarPlan(ROT,'2024-01-01',[],{},true));
+  if(pe.length){toast('⚠ '+pe.join(' | '),'err',8000);return false;}
+  await set(R(db,ROT_PATH),{t1:ROT.t1,t2:ROT.t2,fijosT1:ROT.fijosT1,noJuntos:ROT.noJuntos,participantes:ROT.participantes,soloSemana:ROT.soloSemana,cubreSabado:ROT.cubreSabado});
   _rotSinGuardar=false;if(!silencioso)toast('Rotación guardada ✓','ok');rotRender();return true;
+}
+// Continuidad entre semanas: mira el último día que la rotación programó la semana anterior y hace lo contrario.
+async function rotLunesEmpiezaA(lun,g){
+  try{
+    const ps=await get(R(db,`${TURSEM}/${addDaysISO(lun,-7)}`));
+    if(ps.exists()){
+      const sem=ps.val()||{};
+      for(const dia of ['sabado','viernes','jueves','miercoles','martes','lunes']){
+        const d=sem[dia];if(!d||!d._meta||d._meta.origen!=='rotación automática')continue;
+        const tidDe=u=>(d[u]&&d[u].tid)||null;
+        const aT1=g.A.filter(u=>tidDe(u)===ROT.t1).length,aT2=g.A.filter(u=>tidDe(u)===ROT.t2).length;
+        const bT1=g.B.filter(u=>tidDe(u)===ROT.t1).length,bT2=g.B.filter(u=>tidDe(u)===ROT.t2).length;
+        if(aT1+aT2+bT1+bT2===0)continue;
+        const aFueT1=(aT1+bT2)>=(aT2+bT1); // el grupo A estuvo en el Turno 1 ese último día
+        return !aFueT1; // ahora hace lo contrario
+      }
+    }
+  }catch(e){console.warn('rotLunesEmpiezaA',e);}
+  return true; // sin semana anterior programada: el Grupo A empieza en el Turno 1
 }
 async function rotAplicar(){
   if(!_turnosSemLun)return;
   if(_rotSinGuardar&&!(await rotGuardar(true)))return;
-  const bad=[];ROT.patrones.forEach((p,i)=>{const e=rotValidarPatron(p);if(e.length)bad.push(`Patrón ${i+1}: ${e.join(', ')}`);});
-  if(bad.length){toast('⚠ '+bad.join(' | '),'err',8000);return;}
+  const errs=rotValidarCfg(ROT);if(errs.length){toast('⚠ '+errs.join(' | '),'err',8000);return;}
   const T1=_turnosCache[ROT.t1],T2=_turnosCache[ROT.t2];
   if(!T1||!T2){toast('Los turnos elegidos ya no existen','err');return;}
   const lun=_turnosSemLun,dom=addDaysISO(lun,6);
   let fer=[];try{const fs=await get(R(db,FER));fer=fs.exists()?Object.values(fs.val()).map(f=>f.fecha):[];}catch(e){}
   const libres=await loadDiasLibresRango(lun,dom);
-  // Rotación semana a semana: cada semana los patrones se corren un día (lo del lunes pasa al martes, etc.)
-  let base=ROT.semanaBase,off=0,sem=0;const NP=ROT.patrones.length;
-  if(ROT.alternar!==false&&NP>1){
-    if(!base){
-      let prevRot=false;
-      try{const ps=await get(R(db,`${TURSEM}/${addDaysISO(lun,-7)}`));prevRot=ps.exists()&&Object.values(ps.val()||{}).some(d=>d&&d._meta&&d._meta.origen==='rotación automática');}catch(e){}
-      base=prevRot?addDaysISO(lun,-7):lun;
-    }
-    sem=Math.round((new Date(lun+'T00:00:00Z')-new Date(base+'T00:00:00Z'))/604800000);
-    off=((sem%NP)+NP)%NP;
-  }
-  const plan=[];let idx=0;
-  for(let i=0;i<5;i++){
-    const dia=DIA_KEYS[i],f=addDaysISO(lun,i);
-    if(fer.includes(f)){plan.push({dia,f,feriado:true,a:[],b:[],libres:[]});continue;}
-    const kPat=(((idx-off)%NP)+NP)%NP;const pat=ROT.patrones[kPat];idx++;
-    const l=libres[f]||{};
-    plan.push({dia,f,pat:pat.t1,pn:kPat+1,
-      a:ROT.participantes.filter(u=>pat.t1.includes(u)&&!l[u]),
-      b:ROT.participantes.filter(u=>!pat.t1.includes(u)&&!l[u]),
-      libres:ROT.participantes.filter(u=>l[u])});
-  }
-  // Sábado: por reglas, sin los que solo trabajan L–V y con quien cubre en el Turno 2 (cierre)
-  if(ROT.soloSemana.length||ROT.cubreSabado.length){
-    const f=addDaysISO(lun,5);
-    if(fer.includes(f))plan.push({dia:'sabado',f,feriado:true,a:[],b:[],libres:[]});
-    else{
-      const partSab=[...ROT.participantes.filter(u=>!ROT.soloSemana.includes(u)),...ROT.cubreSabado.filter(u=>!ROT.participantes.includes(u))];
-      const patSab=rotSiguiente({participantes:partSab,fijosT1:ROT.fijosT1,fijosT2:ROT.cubreSabado,noJuntos:ROT.noJuntos,patrones:plan.filter(x=>!x.feriado&&x.pat).map(x=>({t1:x.pat}))});
-      const eSab=rotValidarPatron(patSab,partSab,ROT.cubreSabado);
-      if(eSab.length){toast('⚠ Sábado: '+eSab.join(', '),'err',8000);return;}
-      const l=libres[f]||{};
-      plan.push({dia:'sabado',f,pn:'Sáb',a:partSab.filter(u=>patSab.t1.includes(u)&&!l[u]),b:partSab.filter(u=>!patSab.t1.includes(u)&&!l[u]),libres:partSab.filter(u=>l[u])});
-    }
-  }
-  const alcance=plan.some(x=>x.dia==='sabado')?'Lun–Sáb':'Lun–Vie';
-  const notaRot=(ROT.alternar!==false&&NP>1)?`Semana ${sem+1} de la rotación (los patrones se corren ${off} día(s) respecto a la semana base ${fmtFechaCorta(base)})\n`:'';
-  const resumen=plan.map(p=>p.feriado?`${DIA_NOMBRE[p.dia]} ${fmtFechaCorta(p.f)}: feriado (sin turnos)`:`${DIA_NOMBRE[p.dia]} ${new Date(p.f+'T00:00:00').getDate()} (${p.pn==='Sáb'?'sábado, por reglas':'patrón '+p.pn})\n   T1: ${p.a.map(rotNombre).join(', ')||'—'}\n   T2: ${p.b.map(rotNombre).join(', ')||'—'}${p.libres.length?'\n   Libres: '+p.libres.map(rotNombre).join(', '):''}`).join('\n');
+  const g=rotGrupos(ROT);
+  const aEnT1=await rotLunesEmpiezaA(lun,g);
+  const plan=rotArmarPlan(ROT,lun,fer,libres,aEnT1);
+  const pe=rotVerificarPlan(ROT,plan);
+  if(pe.length){toast('⚠ No se puede aplicar: '+pe.join(' | '),'err',8000);return;}
+  const resumen=plan.map(p=>p.feriado?`${DIA_NOMBRE[p.dia]} ${fmtFechaCorta(p.f)}: feriado (sin turnos)`:`${DIA_NOMBRE[p.dia]} ${new Date(p.f+'T00:00:00').getDate()} (Grupo ${p.grupoT1} en Turno 1)\n   T1: ${p.a.map(rotNombre).join(', ')||'—'}\n   T2: ${p.b.map(rotNombre).join(', ')||'—'}${p.libres.length?'\n   Libres: '+p.libres.map(rotNombre).join(', '):''}`).join('\n');
+  const notaGrupos=`Grupo A: ${g.A.map(rotNombre).join(', ')||'—'}\nGrupo B: ${g.B.map(rotNombre).join(', ')||'—'}${g.fijos.length?'\nSiempre en Turno 1: '+g.fijos.map(rotNombre).join(', '):''}\n`;
   if(lun<isoD(getLunesDeSemana(null))&&!confirm(`⚠ La semana ${lun} → ${dom} YA PASÓ. Cambiarla altera cómo se calculan sus horas. ¿Seguro?`))return;
-  if(!confirm(`Se programará ${alcance} de ${fmtFechaCorta(lun)} → ${fmtFechaCorta(dom)} (${alcance==='Lun–Sáb'?'el domingo no se toca':'sábado y domingo no se tocan'}):\n${notaRot}\n${resumen}\n\n¿Aplicar?`))return;
+  if(!confirm(`Se programará Lun–Sáb de ${fmtFechaCorta(lun)} → ${fmtFechaCorta(dom)} (el domingo no se toca):\n\n${notaGrupos}\n${resumen}\n\n¿Aplicar?`))return;
   try{
     const ts=new Date().toISOString(),nuevos={..._turnosSemData};
-    const mk=T=>({tid:T===T1?ROT.t1:ROT.t2,nombre:T.nombre,inicio:T.inicio,fin:T.fin,almInicio:T.almInicio||null,duracionAlm:T.duracionAlm!==undefined?T.duracionAlm:60});
+    const mk=(T,tid)=>({tid,nombre:T.nombre,inicio:T.inicio,fin:T.fin,almInicio:T.almInicio||null,duracionAlm:T.duracionAlm!==undefined?T.duracionAlm:60});
     for(const p of plan){
       const base=efectivoDia(_turnosSemData,p.dia);
       const nodo={};
       Object.keys(base).forEach(u=>{if(!ROT.participantes.includes(u))nodo[u]=base[u];});
-      p.a.forEach(u=>{nodo[u]=mk(T1);});p.b.forEach(u=>{nodo[u]=mk(T2);});
+      p.a.forEach(u=>{nodo[u]=mk(T1,ROT.t1);});p.b.forEach(u=>{nodo[u]=mk(T2,ROT.t2);});
       nodo._meta={por:CU,ts,origen:'rotación automática'};
       await set(R(db,`${TURSEM}/${lun}/${p.dia}`),nodo);nuevos[p.dia]=nodo;
     }
     delete _SH_CACHE[`${TURSEM}/${lun}`];_miTurnoCache={};_turnosSemData=nuevos;
-    await addLog(`Turnos semana ${lun}→${dom}: rotación automática aplicada ${alcance} (por ${CU})\n${resumen}`);
-    if(ROT.alternar!==false&&NP>1&&!ROT.semanaBase){ROT.semanaBase=base;try{await set(R(db,`${ROT_PATH}/semanaBase`),base);}catch(e){}}
+    await addLog(`Turnos semana ${lun}→${dom}: rotación automática aplicada Lun–Sáb (por ${CU})\n${notaGrupos}${resumen}`);
     toast('Rotación aplicada a la semana ✓','ok');
     renderBarraSemanaTurnos();
     Object.keys(_turnosCache||{}).forEach(x=>{renderTurnoPills(x);renderTurnoDiaBody(x);});
@@ -4628,10 +4686,7 @@ async function rotAplicar(){
 }
 el('rot-body')?.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
-  if(a==='add'){ROT.patrones.push(rotSiguiente(ROT));_rotSinGuardar=true;rotRender();}
-  else if(a==='addv'){ROT.patrones.push({t1:[...ROT.fijosT1]});_rotSinGuardar=true;rotRender();}
-  else if(a.startsWith('del:')){ROT.patrones.splice(+a.slice(4),1);_rotSinGuardar=true;rotRender();}
-  else if(a==='save')await rotGuardar();
+  if(a==='save')await rotGuardar();
   else if(a==='apply')await rotAplicar();
 });
 
@@ -4740,7 +4795,7 @@ async function openApp(user){
   CUM=meta;
   el('pnombre').textContent=meta.nombre||user;
   el('pcedula').textContent=`Cédula: ${meta.cedula||'—'}`;
-  const isSA=user===SUPERADMIN,isAdm=ADMINS.includes(user),isGer=GERENTES.includes(user);
+  const isSA=esSuperAdmin(user),isAdm=ADMINS.includes(user),isGer=GERENTES.includes(user);
   const rb=el('prole');
   if(isSA){rb.textContent='Super Admin';rb.className='rbadge sadm';}
   else if(isAdm){rb.textContent='Administrador';rb.className='rbadge adm';}
@@ -4791,7 +4846,7 @@ async function openApp(user){
     el('gerente-banco-panel').style.display='none';
   }
   startSess();await refreshUI();updateConnBadge();listenNotifs();
-  if(isAdm){if(isSA)prunePersistentNodes();listenApprovals();loadEmailCfg();loadAlmuerzoGlobalForm();renderAsistencia();}
+  if(isAdm){if(user===SUPERADMIN)prunePersistentNodes();listenApprovals();loadEmailCfg();loadAlmuerzoGlobalForm();renderAsistencia();}
   else if(isGer){loadEmailCfg();await renderDatosBancariosGerente();}
   else{await checkAccesoColab();}
   await checkJornadaInicio(user);
@@ -4881,6 +4936,7 @@ document.addEventListener('click', function(e){
   if(e.target.classList.contains('du')){const u=e.target.dataset.u,n=e.target.dataset.n;if(u)window.deleteUser(u,n);}
 });
 window.editUser=async function(userKey){
+  if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede editar usuarios','err');return;}
   const users=await getUsers();const u=users[userKey];if(!u)return;
   el('u-nombre').value=u.nombre||'';el('u-user').value=u.user||'';
   el('u-ced').value=u.cedula||'';el('u-email').value=u.email||'';
@@ -4906,7 +4962,8 @@ window.editUser=async function(userKey){
 // sección de abajo si vuelve a trabajar con nosotros. El historial de marcaciones ya hechas
 // tampoco se toca — sigue ligado a su mismo usuario, se vea o no en las listas activas.
 window.deleteUser=async function(userKey,nombre){
-  if(userKey===SUPERADMIN){toast('No se puede dar de baja al Super Admin','err');return;}
+  if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede dar de baja usuarios','err');return;}
+  if(esSuperAdmin(userKey)){toast('No se puede dar de baja a un Super Admin','err');return;}
   if(!confirm('¿Dar de baja a '+nombre+' ('+userKey+')? Dejará de aparecer en las listas activas, pero su ficha se guarda y se puede restaurar después desde "Colaboradores dados de baja".'))return;
   try{
     const users=await getUsers();const uObj=users[userKey];if(!uObj){toast('No se encontró ese usuario','err');return;}
@@ -4946,10 +5003,12 @@ async function renderColabBaja(){
       </div>`;
     }).join('');
     c.querySelectorAll('.btn-baja-editar').forEach(b=>b.addEventListener('click',()=>{
+      if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede editar usuarios','err');return;}
       const row=b.closest('[data-baja-user]').querySelector('.baja-edit-row');
       row.style.display=row.style.display==='none'?'flex':'none';
     }));
     c.querySelectorAll('.btn-baja-guardar').forEach(b=>b.addEventListener('click',async()=>{
+      if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede editar usuarios','err');return;}
       const wrap=b.closest('[data-baja-user]'),k=b.dataset.user;
       const nombre=wrap.querySelector('.baja-edit-nombre').value.trim(),ced=wrap.querySelector('.baja-edit-ced').value.trim();
       if(!nombre){toast('El nombre no puede quedar vacío','err');return;}
@@ -4961,6 +5020,7 @@ async function renderColabBaja(){
       }catch(e){toast('⛔ Error al guardar','err');}
     }));
     c.querySelectorAll('.btn-baja-restaurar').forEach(b=>b.addEventListener('click',async()=>{
+      if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede restaurar usuarios','err');return;}
       const k=b.dataset.user,n=b.dataset.n;
       if(!confirm(`¿Restaurar a ${n} (${k}) como colaborador activo?`))return;
       try{
@@ -4975,6 +5035,7 @@ async function renderColabBaja(){
       }catch(e){toast('⛔ Error al restaurar','err');}
     }));
     c.querySelectorAll('.btn-baja-eliminar').forEach(b=>b.addEventListener('click',async()=>{
+      if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede eliminar usuarios','err');return;}
       const k=b.dataset.user,n=b.dataset.n;
       if(!confirm(`⚠ Esto SÍ es definitivo. ¿Eliminar para siempre la ficha de ${n} (${k})? No se puede deshacer.`))return;
       try{
@@ -5921,7 +5982,7 @@ document.querySelectorAll('.ashdr').forEach(h=>{
 // ── Panel Administrativo por pestañas (sectores). Solo muestra/oculta secciones; no mueve ni cambia su contenido.
 const ADMIN_TABS=[
   {id:'rep',ico:'🧾',nom:'Reportes y RRHH',sec:['ac-sem','ac-rrhh','ac-em','ac-bandeja-banco']},
-  {id:'mar',ico:'🕒',nom:'Marcaciones',sec:['ac-ed','ac-pro','ac-man','ac-bor','ac-adel','ac-hbanco','ac-deuda','ac-extrap','ac-emerg','ac-descman']},
+  {id:'mar',ico:'🕒',nom:'Marcaciones',sec:['ac-ed','ac-pro','ac-man','ac-bor','ac-adel','ac-hbanco','ac-repo','ac-deuda','ac-extrap','ac-emerg','ac-descman']},
   {id:'tur',ico:'🔀',nom:'Turnos',sec:['ac-turnos']},
   {id:'per',ico:'👥',nom:'Personal',sec:['ac-us','ac-inv','ac-rcp','ac-baja','ac-fadm','ac-facial']},
   {id:'reg',ico:'📏',nom:'Reglas y horarios',sec:['ac-rl','ac-hr','ac-fer']},
@@ -6407,8 +6468,8 @@ async function contextoAcumuladoVivo(user,key){
       dias.push({k:f,deficitMin,excedenteMin,adelantoMin,faltaTotalMin,bancoMin});
     }
     if(!hayPrevios)return{usa:true,primerDia:true,poolMin:0,adelantoMin:0};
-    const r=calcularAcumuladoSemana(dias);
-    return{usa:true,primerDia:false,poolMin:Math.max(0,r.disponibleMin-r.usadoMin),adelantoMin:Math.max(0,r.adelantoDisponibleMin||0)};
+    const r=calcularAcumuladoSemana(dias,user);
+    return{usa:true,primerDia:false,poolMin:0 /* el tiempo a favor ya no se aplica solo: requiere aprobación del admin */,adelantoMin:Math.max(0,r.adelantoDisponibleMin||0)};
   }catch(e){console.warn('contexto acumulado',e);return null;}
 }
 // Antes de registrar: devuelve {continuar, permiso}. Cualquier error → continúa (nunca se bloquea el marcaje por esto).
@@ -6917,6 +6978,7 @@ const MISMARCAS_TIPOS=['Entrada','Salida Alm.','Regreso Alm.','Salida Final']; /
 const MISMARCAS_ETIQ={'Entrada':'Entrada','Salida Alm.':'Salida a Almuerzo','Regreso Alm.':'Regreso de Almuerzo','Salida Final':'Salida'};
 async function renderMisMarcaciones(semana,forzarRefresco){
   const body=el('mismarcas-body');if(!body||!CU)return;
+  try{await cargarReposiciones();}catch(e){}
   if(typeof semana==='number')_misMarcasSemana=Math.max(-3,Math.min(0,semana));
   const sem=_misMarcasSemana;
   const lun=isoDateAdd(getLunesDeSemana(null),sem*7);
@@ -6953,6 +7015,9 @@ function pintarMisMarcaciones(snaps,dias,lunISO,domISO,hoyISO,sem,emerg){
       <div style="font-size:11px;font-weight:700;color:${hoy?'var(--ac)':'var(--mt)'};text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px">${DIA_NOMBRE[DIA_KEYS[i]]} ${isoDateAdd(lun,i).getDate()}${hoy?' · hoy':''}${emerg[f]?' <span style="color:#ffb020;text-transform:none">🚨 '+emergTipoCorto(emerg,f)+'</span>':''}</div>`;
     if(!mias.length)return`${wrap}<div style="font-size:12.5px;color:var(--mt)">Sin marcaciones guardadas.</div></div>`;
     const porTipo={};mias.forEach(m=>{porTipo[m.tipo]=m;});
+    // Pedir reposición con tiempo a favor: solo días ya pasados con marcaciones; el admin aprueba o no.
+    const repoAp=((_REPO||{})[CU]||{})[f];
+    const repoBtn=(f<hoyISO&&!(CUM&&CUM.sinAcumulado))?(repoAp?`<div style="font-size:11px;color:var(--ac);margin-top:5px">✅ Reposición con tiempo a favor aprobada</div>`:`<div style="margin-top:5px"><button type="button" class="btn bg bsm" data-repo-pedir="${f}" style="width:auto;font-size:11px;padding:3px 9px">🙋 Pedir reposición con mi tiempo a favor</button></div>`):'';
     return wrap+MISMARCAS_TIPOS.map(t=>{
       const m=porTipo[t];
       if(!m)return`<div style="font-size:12px;color:var(--mt);padding:2px 0">◻ ${MISMARCAS_ETIQ[t]}: —</div>`;
@@ -6963,7 +7028,7 @@ function pintarMisMarcaciones(snaps,dias,lunISO,domISO,hoyISO,sem,emerg){
       const _o=m.horaOriginal?String(m.horaOriginal).trim():'';let _n='';try{_n=fmtHoraAP(m);}catch(e){}
       const notaEdit=(m.nota&&(m.editadoPor||_o))?`<div style="font-size:10.5px;color:var(--wn);margin:1px 0 0 18px">↳ ${_o&&_o!==_n?`Corregida: tu marcación real fue <strong>${escHtml(_o)}</strong>. `:''}Motivo: ${escHtml(String(m.nota))}</div>`:'';
       return`<div style="font-size:12.5px;color:var(--tx);padding:2px 0">✅ ${MISMARCAS_ETIQ[t]}: <strong>${hora}</strong></div>${notaAjuste}${notaEdit}`;
-    }).join('')+'</div>';
+    }).join('')+repoBtn+'</div>';
   }).join('');
   body.innerHTML=cab+emergBannerHtml(emerg,'colab','app',CU)+filas+`<div style="font-size:10.5px;color:var(--mt);text-align:center;margin-top:4px">Leído del servidor: ${new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true})}</div>`;
   body.querySelectorAll('[data-sem]').forEach(b=>b.addEventListener('click',()=>{if(!b.disabled)renderMisMarcaciones(parseInt(b.dataset.sem,10));}));
@@ -7137,7 +7202,11 @@ function listenApprovals(){
     if(!entries.length){c.innerHTML='<div style="color:var(--mt);font-size:13px">Sin solicitudes</div>';return;}
     entries.forEach(([k,v])=>{
       const div=document.createElement('div');div.className='aitem';
-      if(v.tipo==='jornada'){
+      if(v.tipo==='reposicion'){
+        div.innerHTML=`<div class="auser">🙋 ${escHtml(v.nombre||v.user)} — pide reposición con su tiempo a favor: ${fmtFechaCorta(v.fecha)}</div>
+          <div class="adet">${escHtml(v.motivo||'Sin motivo indicado')}</div>
+          <div class="aact"><button class="btn bp bsm" data-k="${k}" data-a="approve-repo">✅ Conceder</button><button class="btn bd bsm" data-k="${k}" data-a="reject">❌ Rechazar</button></div>`;
+      }else if(v.tipo==='jornada'){
         div.innerHTML=`<div class="auser">🕐 ${escHtml(v.nombre||v.user)} — jornada ${v.entrada}→${v.salida} (${v.fecha})</div>
           <div class="aact"><button class="btn bp bsm" data-k="${k}" data-a="approve-jornada">✅ Aprobar</button><button class="btn bd bsm" data-k="${k}" data-a="reject">❌ Rechazar</button></div>`;
       }else{
@@ -7162,7 +7231,12 @@ function listenApprovals(){
       btn.addEventListener('click',async()=>{
         const k=btn.dataset.k,a=btn.dataset.a,entry=all[k];
         try{
-          if(a==='approve-jornada'){
+          if(a==='approve-repo'){
+            await repoConceder(entry.user,entry.fecha,0,entry.motivo||'Solicitud del colaborador');
+            await set(R(db,`${APR}/${k}/status`),'approved');
+            await sendNotif(CU,entry.user,'✅ Reposición aprobada',`Tu reposición con tiempo a favor del ${entry.fecha} fue aprobada.`);
+            toast('✓ Reposición concedida','ok');
+          }else if(a==='approve-jornada'){
             await set(R(db,`${JDIA}/${entry.fecha}/${entry.user}/aprobado`),true);
             await set(R(db,`${JDIA}/${entry.fecha}/${entry.user}/pendienteAprobacion`),false);
             await set(R(db,`${APR}/${k}/status`),'approved');
@@ -7192,7 +7266,8 @@ function listenApprovals(){
           }else{
             await set(R(db,`${APR}/${k}/status`),'rejected');
             await addLog(`Rechazado: ${entry.user} (${entry.tipo||'marcacion'})`);
-            if(entry.tipo!=='jornada')await sendNotif(CU,entry.user,'❌ Tu marcación fue rechazada',`Tu ${entry.subtipo||'Entrada'} de las ${entry.hora} (${entry.date}) fue rechazada. Contacta al administrador.`);
+            if(entry.tipo==='reposicion')await sendNotif(CU,entry.user,'❌ Reposición no aprobada',`Tu solicitud de reposición del ${entry.fecha} no fue aprobada. Contacta al administrador.`);
+            else if(entry.tipo!=='jornada')await sendNotif(CU,entry.user,'❌ Tu marcación fue rechazada',`Tu ${entry.subtipo||'Entrada'} de las ${entry.hora} (${entry.date}) fue rechazada. Contacta al administrador.`);
             toast('Rechazada','err');
           }
         }catch(e){console.error('listenApprovals action',e);toast('⛔ Error al procesar: '+(e.message||e),'err',5000);}
@@ -7200,6 +7275,68 @@ function listenApprovals(){
     });
   });
 }
+
+// ── TIEMPO A FAVOR: conceder / quitar reposiciones (admin) y pedirlas (colaborador) ──────────
+async function repoConceder(user,fecha,min,motivo){
+  if(!ADMINS.includes(CU)){toast('Solo un administrador puede conceder reposiciones','err');return false;}
+  await set(R(db,`${REPO}/${user}/${fecha}`),{...(min>0?{min}:{}),por:CU,ts:Date.now(),motivo:motivo||''});
+  _REPO_T=0;
+  await addLog(`⏳ Reposición con tiempo a favor CONCEDIDA: ${user} — ${fecha}${min>0?' — hasta '+min+' min':''}${motivo?' — "'+motivo+'"':''} (por ${CU})`);
+  return true;
+}
+async function renderRepoAdmin(){
+  const sel=el('repo-user'),box=el('repo-list');if(!sel||!box)return;
+  try{
+    const users=Object.values(await getUsers()).filter(u=>u&&u.user&&u.nombre&&!GERENTES.includes(u.user)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+    const prev=sel.value;
+    sel.innerHTML='<option value="">Elegir colaborador…</option>'+users.map(u=>`<option value="${escHtml(u.user)}">${escHtml(u.nombre)}</option>`).join('');
+    if(prev)sel.value=prev;
+    const nom={};users.forEach(u=>{nom[u.user]=u.nombre;});
+    const all=await cargarReposiciones(true);
+    const corte=sumaDiasISO(isoD(new Date()),-45),filas=[];
+    Object.entries(all||{}).forEach(([u,fs])=>Object.entries(fs||{}).forEach(([f,x])=>{if(f>=corte)filas.push({u,f,x});}));
+    filas.sort((a,b)=>b.f.localeCompare(a.f));
+    box.innerHTML=filas.length?filas.map(r=>`<div style="background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);padding:8px 10px;margin-bottom:6px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div><strong>${escHtml(nom[r.u]||r.u)}</strong> · ${fmtFechaCorta(r.f)}<div style="color:var(--mt);font-size:11px">${r.x.min>0?'hasta '+r.x.min+' min':'todo lo que alcance'}${r.x.motivo?' · '+escHtml(r.x.motivo):''} · por ${escHtml(r.x.por||'?')}</div></div><button type="button" class="btn bg bsm" data-repo-quitar="${escHtml(r.u)}|${escHtml(r.f)}" style="width:auto;font-size:11px;color:var(--dn);border-color:rgba(255,71,87,.3)">🗑 Quitar</button></div>`).join(''):'<div style="font-size:12px;color:var(--mt)">Sin reposiciones concedidas.</div>';
+  }catch(e){box.innerHTML='<div style="font-size:12px;color:var(--dn)">⛔ No se pudo cargar</div>';console.warn('renderRepoAdmin',e);}
+}
+document.querySelector('[data-ac="ac-repo"]')?.addEventListener('click',()=>setTimeout(renderRepoAdmin,50));
+el('btn-repo-add')?.addEventListener('click',async()=>{
+  const user=el('repo-user').value,fecha=el('repo-fecha').value,min=parseInt(el('repo-min').value,10)||0,motivo=(el('repo-motivo').value||'').trim();
+  if(!user||!fecha){toast('Elige el colaborador y el día','err');return;}
+  try{if(await repoConceder(user,fecha,min,motivo)){toast('✅ Reposición concedida','ok');el('repo-min').value='';el('repo-motivo').value='';renderRepoAdmin();}}
+  catch(e){toast('⛔ No se pudo guardar: '+(e.message||e),'err',5000);}
+});
+document.addEventListener('click',async e=>{
+  const q=e.target.closest&&e.target.closest('[data-repo-quitar]');
+  if(q){
+    const[user,fecha]=String(q.dataset.repoQuitar).split('|');
+    if(!ADMINS.includes(CU)||!confirm('¿Quitar esta reposición? El día volverá a descontarse normal.'))return;
+    try{await set(R(db,`${REPO}/${user}/${fecha}`),null);_REPO_T=0;await addLog(`⏳ Reposición con tiempo a favor QUITADA: ${user} — ${fecha} (por ${CU})`);toast('Quitada ✓','ok');renderRepoAdmin();}
+    catch(err){toast('⛔ Error al quitar','err');}
+    return;
+  }
+  const c=e.target.closest&&e.target.closest('[data-repo-conceder]');
+  if(c){
+    const[user,fecha]=String(c.dataset.repoConceder).split('|');
+    if(!ADMINS.includes(CU)){toast('Solo un administrador puede conceder reposiciones','err');return;}
+    if(!confirm(`¿Conceder la reposición con tiempo a favor del ${fecha} a ${user}? Se cubrirá su faltante con el sobrante de esa semana.`))return;
+    try{if(await repoConceder(user,fecha,0,'Concedida desde la Vista Semanal')){toast('✅ Reposición concedida — recarga la vista para ver el cambio','ok',5000);}}
+    catch(err){toast('⛔ No se pudo guardar','err');}
+  }
+  const s=e.target.closest&&e.target.closest('[data-repo-pedir]');
+  if(s){
+    const fecha=s.dataset.repoPedir;if(!CU||!fecha)return;
+    const motivo=(window.prompt('Motivo de tu solicitud (opcional):','')||'').trim();
+    try{
+      const key=`rep_${CU}_${fecha}`,prev=await get(R(db,`${APR}/${key}`));
+      if(prev.exists()&&(prev.val()||{}).status==='pending'){toast('Ya enviaste esta solicitud: espera la respuesta del administrador','ok',5000);return;}
+      await set(R(db,`${APR}/${key}`),{tipo:'reposicion',user:CU,nombre:(CUM&&CUM.nombre)||CU,fecha,motivo,ts:new Date().toISOString(),status:'pending'});
+      await sendNotif(CU,'todos_admin','🙋 Reposición pendiente de aprobación',`${(CUM&&CUM.nombre)||CU} pide cubrir el ${fecha} con su tiempo a favor${motivo?': '+motivo:''}`);
+      toast('Solicitud enviada ✓ — un administrador la revisará','ok',5000);
+      s.outerHTML='<span style="font-size:11px;color:var(--wn)">⏳ Solicitud enviada</span>';
+    }catch(err){toast('⛔ No se pudo enviar la solicitud','err');console.warn(err);}
+  }
+});
 
 // BORRAR / GENERAR
 // BORRAR MARCACIONES — selección múltiple de usuarios
@@ -7550,7 +7687,23 @@ function computeHrsParcial(marks,almCfg){
 // horario general — la misma prioridad que usa el resto de la app). positivo=faltante,
 // negativo=sobra. Se limita (cap) a lo que el día realmente tuvo de falta/sobra total, para
 // nunca inventar más de lo que en verdad pasó ese día.
+// ── REPOSICIÓN CON TIEMPO A FAVOR (requiere aprobación del administrador) ──────────────────────
+// Antes, lo que un colaborador se quedaba de más cubría solo, en automático, sus llegadas tarde y faltantes de la semana.
+// Ahora ese "tiempo a favor" solo se usa si el administrador APRUEBA la reposición de ese día:
+//  · el colaborador la pide desde "Mis marcaciones" (llega a 🔔 Solicitudes) o el admin la concede directo
+//    (Panel → Marcaciones → "Tiempo a favor", o el botón ✅ Conceder de la Vista Semanal);
+//  · si no hay aprobación, el faltante se descuenta normal.
+// Firebase: meta_v1/reposiciones/{user}/{fecha} = {min?:tope en minutos (vacío = todo lo que alcance), por, ts, motivo}
+const REPO=`${META}/reposiciones`;
+let _REPO={},_REPO_T=0;
+async function cargarReposiciones(force){
+  if(!force&&Date.now()-_REPO_T<20000)return _REPO;
+  try{const s=await get(R(db,REPO));_REPO=s.exists()?(s.val()||{}):{};_REPO_T=Date.now();}catch(e){console.warn('cargarReposiciones',e);}
+  return _REPO;
+}
+function repoAprobada(user,k){const x=((_REPO||{})[user]||{})[k];return x?{min:(+x.min>0?+x.min:Infinity)}:null;}
 async function deltaEntradaAlmuerzoDia(user,fechaISO,dayMarks,almCfg,horcolUser,hrsParcial,completo){
+  await cargarReposiciones();
   const by={};(dayMarks||[]).forEach(m=>{if(m&&m.tipo)by[m.tipo]=new Date(m.stamp);});
   if(!by['Entrada'])return{deficitMin:0,excedenteMin:0,adelantoMin:0,faltaTotalMin:0,bancoMin:0};
   let base;try{base=await getHorarioBaseDe(user,fechaISO,horcolUser);}catch(e){return{deficitMin:0,excedenteMin:0,adelantoMin:0,faltaTotalMin:0,bancoMin:0};}
@@ -7603,17 +7756,22 @@ function computeHrsExcedente(marks,almCfg){
 // dias: [{k,deficitMin,excedenteMin}, ...] — un colaborador, una semana/rango, ya en minutos y
 // ya acotados a Entrada+Almuerzo (ver deltaEntradaAlmuerzoDia). El faltante más antiguo se cubre
 // primero. Devuelve {map:{k:horas prestadas}, disponibleMin, usadoMin}.
-function calcularAcumuladoSemana(dias){
+function calcularAcumuladoSemana(dias,user){
+  // TIEMPO A FAVOR: el sobrante de la semana ya NO cubre solo los faltantes. Solo cubre los días cuya reposición
+  // el administrador APROBÓ (meta_v1/reposiciones/{user}/{fecha}). Lo que habría podido cubrir se devuelve en
+  // `potencial` para que el admin lo vea y decida (botón "Conceder").
   let pool=0;const deficits=[];
   dias.forEach(({k,deficitMin,excedenteMin})=>{
     pool+=(excedenteMin||0)/60;
     if(deficitMin>0)deficits.push({k,falta:deficitMin/60});
   });
   const disponibleMin=Math.round(pool*60);
-  const map={};let usadoMin=0;
+  const map={},potencial={};let usadoMin=0;
   deficits.sort((a,b)=>a.k.localeCompare(b.k)).forEach(({k,falta})=>{
     if(pool<=0)return;
-    const usar=Math.min(pool,falta);
+    const ap=repoAprobada(user,k);
+    if(!ap){potencial[k]=Math.min(pool,falta);return;}
+    const usar=Math.min(pool,falta,ap.min/60);
     if(usar>0){map[k]=usar;pool-=usar;usadoMin+=Math.round(usar*60);}
   });
   // HORAS ADELANTADAS (sábado → días posteriores de la misma semana): se aplican DESPUÉS del
@@ -7637,7 +7795,7 @@ function calcularAcumuladoSemana(dias){
     const u=Math.min(d.bancoMin,faltaRest);
     if(u>0){mapBanco[d.k]=u/60;map[d.k]=(map[d.k]||0)+u/60;}
   });
-  return{map,disponibleMin,usadoMin,mapAdel,mapBanco,adelGen,adelantoDisponibleMin:adelGenTotal-adelUsadoMin,adelantoUsadoMin:adelUsadoMin};
+  return{map,disponibleMin,usadoMin,mapAdel,mapBanco,adelGen,potencial,adelantoDisponibleMin:adelGenTotal-adelUsadoMin,adelantoUsadoMin:adelUsadoMin};
 }
 
 // PAGO FIJO / SALARIO BASE — para usuarios (ej. Super Admin) que no deben marcar reloj pero
@@ -7822,7 +7980,7 @@ async function renderVistaSemanal(refDate,hastaDate){
       return{k,deficitMin,excedenteMin,adelantoMin,faltaTotalMin,bancoMin};
     }));
     const diasInfoAcum=diasInfoAcumRaw.filter(Boolean);
-    const acumResult=calcularAcumuladoSemana(diasInfoAcum);
+    const acumResult=calcularAcumuladoSemana(diasInfoAcum,u.user);
     const acumuladoSemana=acumResult.map;
     const bancoRawU=await getBancoUser(u.user);
     const bancoOrigU=bancoOrigenes(bancoRawU);
@@ -7930,7 +8088,9 @@ async function renderVistaSemanal(refDate,hastaDate){
           +`<button type="button" class="btn-avisar-hueco" data-user="${u.user}" data-dia="${k}" data-falta="${hueco.join('|')}" style="margin-top:2px;font-size:9px;padding:2px 6px;border-radius:4px;border:1px solid #ff6b6b;background:transparent;color:#ff6b6b;cursor:pointer">🔔 Avisar</button>`
           +(huecoAlmGenerable?` <button type="button" class="btn-generar-hueco" data-user="${u.user}" data-dia="${k}" data-falta="${hueco[0]}" style="margin-top:2px;font-size:9px;padding:2px 6px;border-radius:4px;border:1px solid #ffb020;background:transparent;color:#ffb020;cursor:pointer">🤖 Generar</button>`:'')
           +`</div>`:'';
-        html+=`<td style="padding:5px 6px;border:1px solid var(--bd);background:${bgBase};vertical-align:top">${mLines}${badge}${ferHtml}${descHtml}${descManHtml}${adelDeudaHtml}${acumHtml}${emergSRDia(emerg,k,u.user)}${dpHtml}${huecoHtml}</td>`;
+        const _potRepo=(k>=DESCUENTO_DESDE)?((acumResult.potencial||{})[k]||0):0;
+        const repoPotHtml=_potRepo>0.0001?`<div style="color:#a78bfa;font-size:9px;font-weight:700;margin-top:1px">💡 Tiene ${Math.round(_potRepo*60)} min a favor sin aplicar <button type="button" class="btn bg bsm" data-repo-conceder="${escHtml(u.user)}|${k}" style="width:auto;font-size:9px;padding:1px 6px;margin-left:3px">✅ Conceder</button></div>`:'';
+        html+=`<td style="padding:5px 6px;border:1px solid var(--bd);background:${bgBase};vertical-align:top">${mLines}${badge}${ferHtml}${descHtml}${descManHtml}${adelDeudaHtml}${acumHtml}${repoPotHtml}${emergSRDia(emerg,k,u.user)}${dpHtml}${huecoHtml}</td>`;
       }
     });
     html+=`<td style="padding:6px 8px;border:1px solid var(--bd);background:rgba(0,201,167,.08);text-align:center;vertical-align:middle"><strong style="color:var(--ac);font-size:13px">$${totalUsuario.toFixed(2)}</strong>${totalDescUsuario>0?`<div style="color:#ff6b6b;font-size:10px;font-weight:700;margin-top:2px">💸 -$${totalDescUsuario.toFixed(2)}</div>`:''}${totalAcumUsrMin>0?`<div style="color:#00c9a7;font-size:9.5px;font-weight:700;margin-top:2px">💧 ${totalAcumUsrMin} min de la semana usados para cubrir faltantes</div>`:''}${totalDpUsuario>0?`<div style="color:#ffb020;font-size:10px;font-weight:700;margin-top:3px">🚨 Posible desc.: -$${totalDpUsuario.toFixed(2)}</div><div style="font-size:9.5px;color:var(--mt)">Si se aplica: $${(totalUsuario-totalDpUsuario).toFixed(2)}</div>`:''}</td>`;
@@ -8014,7 +8174,7 @@ async function buildRRHHData(desde,hasta){
       const{deficitMin,excedenteMin,adelantoMin,faltaTotalMin,bancoMin}=await deltaEntradaAlmuerzoDia(u.user,k,marks,almCfg,horcolUserCache,hrsParcial,completo);
       return{k,deficitMin,excedenteMin,adelantoMin,faltaTotalMin,bancoMin};
     }));
-    const acumRes=calcularAcumuladoSemana(diasInfoAcumRaw.filter(Boolean));
+    const acumRes=calcularAcumuladoSemana(diasInfoAcumRaw.filter(Boolean),u.user);
     const acumuladoSemana=acumRes.map;
     const bancoOrigU=bancoOrigenes(await getBancoUser(u.user));
     const verNotaAdel=await getAdelantoNotaVisible();
@@ -8915,20 +9075,28 @@ async function extraDiaReponer(user,fecha,histMap,almGlobal,banco){
     return{min:extra,nota:extra>0?'':'salió a su hora'};
   }catch(e){return{min:0,nota:'no se pudo leer su horario'};}
 }
-// Reparte lo que se quedó de más cada día entre las deudas (la más antigua primero) desde su fecha de inicio
+// PAGO AUTOMÁTICO DE HORAS POR REPONER con el tiempo excedido (lo que se quedó de más después de su salida programada).
+// Cada día que se quedó de más paga las deudas abiertas, la más antigua primero, SIN pedir nada y SIN límite de fecha:
+//  · cuenta desde el lunes de la semana en que quedó debiendo (o desde su fecha de inicio, la que sea anterior), así el sobrante de
+//    esa misma semana también la paga;
+//  · ya no hay "fecha límite" para reponer: cualquier tiempo excedido posterior la sigue pagando hasta saldarla (máx. 180 días de revisión);
+//  · se detiene solo en cuanto todas las deudas quedan saldadas (así no se leen días de más).
 async function calcularRepago(user,deudas,banco,histMap,almGlobal){
   const lista=Object.values(deudas||{}).filter(x=>x&&x.fecha&&(+x.min||0)>0).map(x=>({...x,min:+x.min,pagado:x.saldada?+x.min:0,abonos:[]})).sort((a,c)=>a.fecha.localeCompare(c.fecha));
   if(!lista.length)return lista;
+  const lunesDe=f=>{const w=(new Date(f+'T00:00:00').getDay()+6)%7;return sumaDiasISO(f,-w);};
+  lista.forEach(x=>{const ini=x.inicio||sumaDiasISO(x.fecha,1),lun=lunesDe(x.fecha);x._desde=ini<lun?ini:lun;});
   const hoy=isoD(new Date());
-  const desde=lista.reduce((m,x)=>{const i=x.inicio||sumaDiasISO(x.fecha,1);return i<m?i:m;},'9999-12-31');
-  const tope=sumaDiasISO(desde,60),hasta=hoy<tope?hoy:tope;
+  const desde=lista.reduce((m,x)=>x._desde<m?x._desde:m,'9999-12-31');
+  const tope=sumaDiasISO(desde,180),hasta=hoy<tope?hoy:tope;
   for(let f=desde;f<=hasta;f=sumaDiasISO(f,1)){
-    const pend=lista.filter(x=>(x.inicio||sumaDiasISO(x.fecha,1))<=f&&(!x.hasta||f<=x.hasta)&&x.pagado<x.min);
-    if(!pend.length)continue;
+    const pend=lista.filter(x=>x._desde<=f&&x.pagado<x.min);
+    if(!pend.length){if(lista.every(x=>x.pagado>=x.min))break;continue;}
     const ex=await extraDiaReponer(user,f,histMap,almGlobal,banco);
     let disp=ex.min;
     for(const x of pend){const t=Math.min(disp,x.min-x.pagado);if(t>0){x.pagado+=t;x.abonos.push({fecha:f,min:t});disp-=t;}}
   }
+  lista.forEach(x=>{delete x._desde;});
   return lista;
 }
 // ── ADELANTO DE HORAS = DEUDA NO DESCONTADA ─────────────────────────────────────────────────────
@@ -9401,6 +9569,7 @@ el('users-q')?.addEventListener('input',()=>{
   document.querySelectorAll('#users-list .uitem').forEach(d=>{d.style.display=(!q||d.textContent.toLowerCase().includes(q))?'':'none';});
 });
 el('btn-save-user').addEventListener('click',async()=>{
+  if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede crear o editar usuarios','err');return;}
   const nombre=el('u-nombre').value.trim(),user=el('u-user').value.trim();
   if(!nombre||!user){toast('Nombre y usuario obligatorios','err');return;}
   const existentes=await getUsers();const prev=existentes[user]||{};
@@ -9454,6 +9623,7 @@ async function renderInvitados(){
 }
 document.querySelector('[data-ac="ac-inv"]')?.addEventListener('click',renderInvitados);
 el('btn-inv-save')?.addEventListener('click',async()=>{
+  if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede crear o editar colaboradores','err');return;}
   const nombre=el('inv-nombre').value.trim(),user=el('inv-user').value.trim().toLowerCase(),hasta=el('inv-hasta').value;
   if(!nombre||!user){toast('Nombre y usuario obligatorios','err');return;}
   if(!/^[a-z0-9._-]{3,30}$/.test(user)){toast('Usuario: 3-30 caracteres (letras, números . _ -)','err');return;}
@@ -9847,7 +10017,7 @@ async function buildSummary(desde,hasta,applyDisc){
         return{k,deficitMin,excedenteMin,adelantoMin,faltaTotalMin,bancoMin,hrsParcial};
       }));
       const diasValidos=diasInfoRaw.filter(Boolean);
-      const acumRes=calcularAcumuladoSemana(diasValidos);
+      const acumRes=calcularAcumuladoSemana(diasValidos,u);
       const acumuladoSemana=acumRes.map;
       const bancoOrigU=bancoOrigenes(await getBancoUser(u));
       const verNotaAdel=await getAdelantoNotaVisible();
