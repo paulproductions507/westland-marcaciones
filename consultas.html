@@ -476,6 +476,7 @@ html[data-theme=light] .prcard.ok .prok{color:#fff}
         <b>Fase 1 · Administrador:</b> abre la transferencia en el Gestor y toca <b>Puente</b>. La app guarda solo lo <b>Solicitado y Reservado</b> (aunque ya hayas dado “Surtir todo”) y la deja <b>por asignar</b>. Luego reasignas con la pestaña <b>🔁 Reasignar</b> (PDF de Liberación del Gestor).<br>
         <b>Fase 2 · Surtidor (2 toques, sin abrir la app):</b> <b>1)</b> en el Gestor da “Surtir todo” (o ajusta cantidades y bultos) y toca <b>Puente</b>: sale una tarjeta “Surtido cargado” y se cierra sola. <b>2)</b> Presiona <b>Completar surtido</b> en el Gestor y toca <b>Puente</b> otra vez: si el Gestor no dio error sale “Transferencia actualizada” (con <b>Deshacer</b> unos segundos); si dio error la tarjeta lo dice y no se guarda nada. No cambies cantidades después del primer toque.<br>
         Si el administrador también surte, usa el botón <b>🧭 Puente</b> de arriba para cambiar de rol.<br>
+        <b>Recibo del túnel (nuevo):</b> en el sistema entra a <b>Recibos</b>, escribe el número de recibo en <b>Buscar</b> y toca <b>Puente</b>: se abre la app con el recibo, la orden de compra y el proveedor, y un recuadro para elegir o arrastrar el Excel <b>PRODUCTOS_RECIBO_n</b>. Sirve para cualquier usuario.<br>
         <b>Instalación:</b> <b>1)</b> Toca <i>Copiar código del puente</i>. <b>2)</b> En el Chrome guarda cualquier página como marcador ⭐ con el nombre <b>Puente</b>. <b>3)</b> Edita ese marcador, pega el código en la dirección (URL) y elige la carpeta <b>Barra de favoritos</b> (Ctrl+Shift+B la muestra). <b>4)</b> Con la transferencia abierta en el Gestor, haz clic en <b>Puente</b> (en la Pocket escribe <b>Puente</b> en la barra de direcciones y elige la ⭐). <b>Un solo Puente:</b> reconoce solo la pantalla donde estás — <i>Surtido</i> de una transferencia, <i>Transferencias por agregar</i> (compara con la app y avisa cuáles faltan) y <i>Liberación y reasignación</i> (con transferencias marcadas y un surtidor elegido = reasignar; sin marcar = revalidar), <i>Distribución del túnel manual</i> (administrador: la agrega como un recibo TM + número), <i>Surtido del producto</i> (pasa lo surtido por tienda con su transferencia al recibo o túnel que elijas) y <i>Producto - INV</i> (llena la etiqueta de almacenaje y guarda la imagen). Como cambió el código, copia el código del puente y actualiza el marcador una sola vez. La app usa la sesión iniciada en ese dispositivo.</div>
         <button class="btn sm" type="button" id="gbCopy" style="margin-top:8px">📋 Copiar código del puente</button><div class="msg" id="gbMsg"></div></details></div>
     <div id="pfCard" class="card hide"><h3 style="font-size:16px">Proformas (clientes)</h3><div class="msg" style="margin-bottom:8px">1) Sube el PDF de la proforma (Productos de Proforma #…): se leen el número, los productos, lo solicitado y lo despachado. También puedes usar la plantilla Excel (producto y cantidad). 2) Completa el número de proforma, el cliente y el surtidor. 3) Las piezas descuentan del saldo de Bodega del recibo donde está el producto y suman a la producción del surtidor. Si un código se excede, pasa a Diferencias para auditoría. Los productos sin recibo van al recibo PROFORMAS: quedan asignados, surtidos y despachados al 100% (como los pedidos automáticos) para generar las etiquetas, hasta que subas su recibo y los trasladen.</div><button class="btn sm" id="pfTpl" style="width:100%">⬇ Descargar plantilla (Excel)</button><div class="lbl" style="margin-top:10px">PDF de la proforma (o plantilla Excel)</div><input class="f" type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv"><div class="msg" id="pfMsg"></div></div>
@@ -674,7 +675,7 @@ function tmHead(tm){
 async function showRecList(){
   ensureWorked();
   $('v-stat').classList.add('hide');$('v-auto').classList.add('hide');$('v-pro').classList.add('hide');$('v-pdn').classList.add('hide');$('v-pal').classList.add('hide');$('v-pkl').classList.add('hide');$('mst').classList.add('hide');
-  if(offLog)offLog();if(offCli)offCli();if(offDsp)offDsp();if(offDspt)offDspt();if(offTrf)offTrf();if(offTb)offTb();if(offDs)offDs();if(offBg)offBg();offDspt=null;offLog=offCli=offDsp=offTrf=offTb=offDs=offBg=null;cur=null;RECIBO=null;$('recAdm').classList.toggle('hide',!ISADM);$('recAdm2').classList.toggle('hide',!ISADM);$('recAdm3').classList.toggle('hide',!ISADM);
+  if(offLog)offLog();if(offCli)offCli();if(offDsp)offDsp();if(offDspt)offDspt();if(offTrf)offTrf();if(offTb)offTb();if(offDs)offDs();if(offBg)offBg();offDspt=null;offLog=offCli=offDsp=offTrf=offTb=offDs=offBg=null;cur=null;RECIBO=null;$('recAdm').classList.toggle('hide',!ISADM);$('recAdm2').classList.toggle('hide',!ISADM);$('recAdm3').classList.remove('hide');
   $('v-recibo').classList.add('hide');if(!document.body.dataset.home&&$('v-home').classList.contains('hide'))$('v-rec').classList.remove('hide');$('btnHome').classList.add('hide');PALBACK=null;$('btnPal').classList.add('hide');$('btnPkl').classList.add('hide');$('btnRecBack').classList.add('hide');$('bar').classList.add('hide');$('ttl').textContent='Centro de distribución Westland';
   await loadUploaded();for(const k in PSEUDO)if(RECS[k])PROV[k]=PSEUDO[k];await migrateAuto(Object.keys(RECS));autoProv().then(ch=>{if(ch&&!$('v-rec').classList.contains('hide'))showRecList()});try{const ab=(await get(R(db,AUB))).val()||{};AUPEND={n:0,it:0,pz:0};PSCUT={AUTO:{days:new Set(),old:0},TUNEL:{days:new Set(),old:0}};Object.values(ab).forEach(m=>{if(m&&(m.st==='new'||m.st==='sur')){AUPEND.n++;AUPEND.it+=m.n||0;AUPEND.pz+=m.pz||0}
     if(!m)return;const o=PSCUT[m.mode==='tun'?'TUNEL':'AUTO'],tun=m.mode==='tun';
@@ -1236,7 +1237,7 @@ let ONLINE=true;onValue(R(db,'.info/connected'),s=>{ONLINE=!!s.val()},()=>{});
 const NOCON='⛔ Sin conexión: espera a que vuelva para no duplicar surtidos';
 const LUKEY='cons_lu_v2';let _sigOn=false;
 function luApply(d){FDSP=d.fd||{};FECHAS=d.f||{};COMP=d.c||{};RECDEP=d.dep||{};const v=d.v||{};
-  for(const id of Object.keys(v)){if(BUILTIN.has(id)){const bi=Object.values((v[id]&&v[id].items)||{});if(bi.length&&RECS[id])RECS[id].items=bi.sort((a,b)=>(a.n||0)-(b.n||0)).map(x=>({...x,s:x.s||{}}));continue}const it=Object.values(v[id].items||{}).sort((a,b)=>(a.n||0)-(b.n||0));RECS[id]={items:it.map(x=>({...x,s:x.s||{}})),up:true}}
+  for(const id of Object.keys(v)){if(BUILTIN.has(id)){const bi=Object.values((v[id]&&v[id].items)||{});if(bi.length&&RECS[id])RECS[id].items=bi.sort((a,b)=>(a.n||0)-(b.n||0)).map(x=>({...x,s:x.s||{}}));continue}const it=Object.values(v[id].items||{}).sort((a,b)=>(a.n||0)-(b.n||0));RECS[id]={items:it.map(x=>({...x,s:x.s||{}})),up:true,prov:String(v[id].prov||''),oc:String(v[id].oc||'')};try{if(v[id].prov)PROV[id]=String(v[id].prov)}catch(_){}}
   for(const id of Object.keys(RECS)){if(!BUILTIN.has(id)&&!(id in v))delete RECS[id]}}
 async function loadUploaded(force){
   let sig=0;try{sig=(await get(R(db,'meta_v1/consultas_sig'))).val()||0}catch(e){}
@@ -1286,6 +1287,36 @@ function parseRecibo(aoa){
   if(!items.length)return{err:'No encontré filas con número de producto.',headers:hs.map(String)};
   const pv=col.prov!==undefined?(aoa.slice(hi+1).map(r=>strv((r||[])[col.prov])).find(Boolean)||''):'';
   return{items,dup,prov:pv}
+}
+// ---------- Excel PRODUCTOS_RECIBO (túnel): una fila por producto y tienda ----------
+// Encabezados: PRODUCTO, REFERENCIA, DESCRIPCION, SUPLIDOR, CODIGO TIENDA, DESC TIENDA, TRANSFERENCIA, PZ, SURTIDO. Devuelve null si el archivo no es de este formato.
+function parseReciboLargo(aoa){
+  let hi=-1,col={};
+  for(let i=0;i<Math.min(aoa.length,15);i++){const hs=(aoa[i]||[]).map(normH);
+    const ix=a=>{for(const k of a){const j=hs.indexOf(k);if(j>=0)return j}return -1};
+    const p=ix(['producto','product','sku']),ct=ix(['codigotienda','codtienda','codigodetienda']),pz=ix(['pz','pzs','pzas','piezas']);
+    if(p>=0&&ct>=0&&pz>=0){hi=i;col={p,ct,pz,ref:ix(['referencia','estilo','ref']),d:ix(['descripcion','desc','nombre']),pv:ix(['suplidor','proveedor']),dt:ix(['desctienda','descripciontienda']),su:ix(['surtido'])};break}}
+  if(hi<0)return null;
+  const hdr=(aoa[hi]||[]).map(String),items=[],ix2={},unk=new Set();let ign=0,pv='';
+  for(let i=hi+1;i<aoa.length;i++){const r=aoa[i]||[];const p=idStr(r[col.p]);if(!/^\d{4,}$/.test(p))continue;
+    const q=numv(r[col.pz]);
+    let t=storeOf(r[col.ct]);if(!t&&col.dt>=0)t=storeOf(r[col.dt])||(/cristal/i.test(String(r[col.dt]))?'CRISTAL':null);
+    if(!t){unk.add(strv(r[col.ct])||strv(r[col.dt])||'?');continue}
+    let x=ix2[p];
+    if(!x){x={n:items.length+1,ref:col.ref>=0?strv(r[col.ref]):'',p,d:col.d>=0?strv(r[col.d]):'',pb:1,pr:0,rec:0,sal:0,dt:0,upc:'',cr:0,sc:0,dep:'',div:'',lin:'',sub:'',s:{}};for(const t0 of BASE_ST)x.s[t0]=0;ix2[p]=x;items.push(x)}
+    x.s[t]+=q;
+    if(!pv&&col.pv>=0)pv=strv(r[col.pv]);
+    if(col.su>=0&&numv(r[col.su])>0)ign++}
+  if(unk.size)return{err:'Códigos de tienda que no reconozco: '+[...unk].join(', ')+'. Deben ser 4–9, 11–14 (tiendas), 1 (e-commerce) o Cristal.',headers:hdr};
+  if(!items.length)return{err:'No encontré filas con número de producto.',headers:hdr};
+  /* Este Excel no trae código de barras, Pza x bulto, precio ni departamento: se toman de recibos ya cargados que tengan el mismo producto */
+  const known={};for(const id in RECS){for(const y of (RECS[id].items||[])){if(y&&y.p&&!known[y.p])known[y.p]=y}}
+  for(const x of items){
+    x.rec=BASE_ST.reduce((a,t)=>a+(x.s[t]||0),0);x.cr=x.s.CRISTAL||0;
+    x.dt=BASE_ST.filter(t=>t!=='CRISTAL').reduce((a,t)=>a+(x.s[t]||0),0);
+    x.sal=Math.max(0,x.rec-x.dt);x.sc=Math.max(0,x.sal-x.cr);x.s.BODEGA=x.sc;
+    const k=known[x.p];if(k){x.upc=k.upc||'';x.pb=k.pb||1;x.pr=k.pr||0;x.dep=k.dep||'';x.div=k.div||'';x.lin=k.lin||'';x.sub=k.sub||'';if(!x.d)x.d=k.d||'';if(!x.ref)x.ref=k.ref||''}}
+  return{items,dup:0,prov:pv,ign}
 }
 // </parse>
 /* Respaldo de lectura de .xlsx: algunos exportes guardan los textos como inlineStr con "<is >" y SheetJS los lee vacíos. Se lee el zip directo. */
@@ -1399,25 +1430,41 @@ async function incPick(){
       try{localStorage.setItem('cons_inc_u',su.u)}catch(e){}res({u:su.u,n:su.n})});
     const no=$('askNo');if(no)no.addEventListener('click',()=>res(null),{once:true})})}
 $('recUp').onclick=()=>$('recFile').click();
-$('recFile').onchange=async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
+$('recFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)procesarExcel(f,null)};
+async function procesarExcel(f,ctx){
   try{
-    const buf=await f.arrayBuffer(),wb=XLSX.read(buf,{type:'array'});let res=null,aoaOk=null;
-    for(const sn of wb.SheetNames){const aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''});const r=parseRecibo(aoa);if(!r.err){res=r;aoaOk=aoa;break}res=res||r}
-    if(res&&res.err){try{for(const aoa of await xlsxRaw(buf)){const r=parseRecibo(aoa);if(!r.err){res=r;aoaOk=aoa;break}}}catch(e2){}}
-    if(res.err){alert(res.err+'\n\nEncabezados leídos:\n'+res.headers.join(' | ')+'\n\nSube el Excel de distribución tal como lo exporta el sistema (encabezados: Ref. Suplidor, Producto, Descripción, Pza x bult, Total Recibido, Dist Tienda, S4…S14, Cristal, Saldo, UPC…).');return}
-    /* El modelo de Distribución (embarque neto) no trae el número de recibo: se busca en las primeras filas y en el nombre del archivo; si no está, se escribe a mano. */
-    const rcDet=(()=>{for(const r of (aoaOk||[]).slice(0,8))for(const c of (r||[])){const m=String(c??'').match(/recibo\D{0,12}(\d{5,})/i);if(m)return m[1]}return(f.name.match(/\d{5,}/)||[''])[0]})();
-    ask(`Cargar recibo · ${fmt(res.items.length)} referencias`,[{k:'id',label:rcDet?'Número de recibo':'Número de recibo (no viene en el Excel: escríbelo)',type:'text',value:rcDet},{k:'f',label:'Fecha de ingreso del recibo',type:'date',value:today()},{k:'h',label:'Estado del recibo',type:'select',value:'n',opts:[['n','Nuevo: pendiente de surtir'],['h','Ya trabajado: dejarlo surtido y despachado']]},{k:'w',label:'Fecha y hora de despacho (solo si ya trabajado)',type:'datetime-local',value:nowLocal()}],'Cargar',async v=>{
+    const buf=await f.arrayBuffer(),wb=XLSX.read(buf,{type:'array'});let res=null,aoaOk=null,lg=false;
+    const aoas=wb.SheetNames.map(sn=>XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}));
+    const pickF=list=>{for(const aoa of list){const r=parseReciboLargo(aoa);if(r){res=r;aoaOk=aoa;lg=true;return true}}return false};
+    const pickO=list=>{for(const aoa of list){const r=parseRecibo(aoa);if(!r.err){res=r;aoaOk=aoa;lg=false;return true}res=res||r}return false};
+    if(!pickF(aoas)&&!pickO(aoas)){try{const raw=await xlsxRaw(buf);if(!pickF(raw))pickO(raw)}catch(e2){}}
+    if(!res){alert('No pude leer el Excel (no encontré hojas con datos).');return}
+    if(res.err){alert(res.err+'\n\nEncabezados leídos:\n'+res.headers.join(' | ')+(lg?'':'\n\nSube el Excel PRODUCTOS_RECIBO del túnel (PRODUCTO, REFERENCIA, DESCRIPCION, SUPLIDOR, CODIGO TIENDA, DESC TIENDA, TRANSFERENCIA, PZ, SURTIDO) o el de distribución del sistema (Ref. Suplidor, Producto, Descripción, Pza x bult, Total Recibido, Dist Tienda, S4…S14, Cristal, Saldo, UPC…).'));return}
+    /* Bandeja: lo que dejó el Puente (recibo, OC, proveedor). El Excel nuevo no trae el número de recibo: se toma del NOMBRE del archivo y se cruza con la bandeja. */
+    let bj={};if(ctx)bj[ctx.r]=ctx;
+    let rcDet=ctx?ctx.r:(f.name.match(/\d{5,}/)||[''])[0];
+    {const nn=(f.name.match(/\d{5,}/)||[''])[0];if(ctx&&nn&&nn!==ctx.r&&!confirm(`El archivo parece del recibo ${nn}, pero el Puente trajo el recibo ${ctx.r}.\n¿Cargarlo igual como recibo ${ctx.r}?`))return}
+    if(!rcDet)rcDet=(()=>{for(const r of (aoaOk||[]).slice(0,8))for(const c of (r||[])){const m=String(c??'').match(/recibo\D{0,12}(\d{5,})/i);if(m)return m[1]}return''})();
+    const bi=(rcDet&&bj[rcDet])||{};
+    const idField={k:'id',label:rcDet?'Número de recibo':'Número de recibo (no viene en el Excel: escríbelo)',type:'text',value:rcDet};
+    const pv0=String(bi.pv||res.prov||PROV[rcDet]||'').trim();
+    const dl=[...new Set([...Object.values(RECDEP||{}),'JUGUETERIA','CALZADO','CABALLERO'])];
+    const flds=[idField,{k:'pv',label:'Proveedor'+(bi.pv?' (viene del Puente)':''),type:'text',value:pv0},{k:'dp',label:'Departamento (opcional)',type:'text',value:(RECDEP&&RECDEP[rcDet])||'',list:dl},{k:'f',label:'Fecha de ingreso del recibo',type:'date',value:today()}];
+    if(ISADM)flds.push({k:'h',label:'Estado del recibo',type:'select',value:'n',opts:[['n','Nuevo: pendiente de surtir'],['h','Ya trabajado: dejarlo surtido y despachado']]},{k:'w',label:'Fecha y hora de despacho (solo si ya trabajado)',type:'datetime-local',value:nowLocal()});
+    ask(`Cargar recibo · ${fmt(res.items.length)} referencias`,flds,'Cargar',async v=>{
       const id=(v.id||'').trim().replace(/[^A-Za-z0-9_-]/g,'');
       if(!id){toast('Número de recibo inválido');return false}
       if(!v.f){toast('Elige la fecha de ingreso');return false}
       if(BUILTIN.has(id)){alert('El recibo '+id+' ya viene incluido en la app. Usa otro número.');return false}
+      if(RECS[id]&&!ISADM){alert('El recibo '+id+' ya está cargado. Si hay que reemplazarlo, pídeselo a un administrador.');return false}
       const hist=v.h==='h';let wts=Date.now();
       if(hist){wts=new Date(v.w).getTime();if(!isFinite(wts)){toast('Fecha de despacho inválida');return false}}
-      if(!confirm(`${RECS[id]?'Se REEMPLAZARÁ':'Se cargará'} el recibo ${id} (ingreso ${fdate(v.f)}): ${fmt(res.items.length)} referencias · ${fmtB(totBul(res.items))} bultos.${res.dup?`\n(${res.dup} filas repetidas ignoradas)`:''}${hist?`\n\nQuedará TODO como surtido y despachado por "Consultas ERP" el ${fdt(wts)}. Se borra cualquier surtido/despacho previo de este recibo.`:''}\n¿Continuar?`))return false;
+      if(!(ctx&&!RECS[id]&&!hist)&&!confirm(`${RECS[id]?'Se REEMPLAZARÁ':'Se cargará'} el recibo ${id} (ingreso ${fdate(v.f)}): ${fmt(res.items.length)} referencias · ${fmtB(totBul(res.items))} bultos.${res.dup?`\n(${res.dup} filas repetidas ignoradas)`:''}${res.ign?`\n(${res.ign} filas traen SURTIDO mayor que 0: se ignora, el surtido se hace en la app)`:''}${hist?`\n\nQuedará TODO como surtido y despachado por "Consultas ERP" el ${fdt(wts)}. Se borra cualquier surtido/despacho previo de este recibo.`:''}\n¿Continuar?`))return false;
       try{
-        await set(R(db,'meta_v1/consultas_recs/'+id),{items:res.items,by:USER,ts:Date.now(),file:f.name,fecha:v.f});RECS[id]={items:res.items,up:true};await set(R(db,'meta_v1/consultas_fechas/'+id),v.f);FECHAS[id]=v.f;
+        const bb=bj[id]||{},pv=String(v.pv||'').trim()||String((RECS[id]&&RECS[id].prov)||''),oc=String(bb.oc||(RECS[id]&&RECS[id].oc)||'');
+        await set(R(db,'meta_v1/consultas_recs/'+id),{items:res.items,by:USER,ts:Date.now(),file:f.name,fecha:v.f,prov:pv,oc:oc});RECS[id]={items:res.items,up:true,prov:pv,oc:oc};if(pv)PROV[id]=pv;
+        await set(R(db,'meta_v1/consultas_fechas/'+id),v.f);FECHAS[id]=v.f;
+        const dpv=String(v.dp||'').trim().toUpperCase();if(dpv){await set(R(db,'meta_v1/consultas_dep/'+id),dpv);RECDEP[id]=dpv}
         if(hist){await autoClose(id,res.items,wts)}else{try{await remove(R(db,'meta_v1/consultas_prog/'+id));await remove(R(db,'meta_v1/consultas_comp/'+id));delete COMP[id]}catch(e2){}}
         let mg=0;try{mg=await pseudoMigrate(true)}catch(e3){}
         toast('✅ Recibo '+id+(hist?' cargado como surtido y despachado':' cargado')+(mg?` · ${mg} línea(s) de Túnel/Proformas heredadas`:''));showRecList()}
@@ -2663,6 +2710,14 @@ n1=bt.match(/Distribuir:\s*(\d+)/);n2=bt.match(/Surtidas?:\s*(\d+)/);n3=bt.match
 if(!RF){em=tx(pn.querySelector('.panel-heading label')).match(/Estilo:\s*(.*)$/);RF=em?em[1].trim():''}
 CD.push({t:m[1],dp:n3?+n3[1]:0,di:n1?+n1[1]:0,su:n2?+n2[1]:0,tr:an?(an.getAttribute('data-id')||tx(an)):((bt.match(/Transferencia:\s*(\d+)/)||[])[1]||'')})}
 o={k:'ts',dist:(location.search.match(/distributionId=(\d+)/i)||[])[1]||(((d.querySelector('a[href*="istributionId="]')||{}).href||'').match(/istributionId=(\d+)/)||[])[1]||'',p:PC,ref:RF,c:CD}}
+else if(d.getElementById('myTables')&&(function(){var hh=d.querySelectorAll('#myTables thead th'),sj='|',z;for(z=0;z<hh.length;z++)sj+=tx(hh[z]).toLowerCase()+'|';return sj.indexOf('|recibo|oc|')>-1&&sj.indexOf('|proveedor|')>-1})()){
+t=d.getElementById('myTables');var RC=[],RW3=[],HR=t.tHead&&t.tHead.rows[0]?t.tHead.rows[0].cells:t.rows[0].cells;H={};for(i=0;i<HR.length;i++)H[tx(HR[i]).toLowerCase()]=i;
+try{if(window.jQuery&&jQuery.fn.dataTable&&jQuery.fn.dataTable.isDataTable(t)){RW3=jQuery(t).DataTable().rows({search:'applied'}).nodes().toArray()}}catch(e){RW3=[]}
+if(!RW3.length)RW3=[].slice.call(t.tBodies[0]?t.tBodies[0].rows:[]);
+for(i=0;i<RW3.length;i++){c=RW3[i].cells;if(!c||c.length<6)continue;m=tx(c[H['recibo']]).replace(/\D/g,'');if(!/^\d{5,9}$/.test(m))continue;RC.push({r:m,oc:tx(c[H['oc']]),tp:tx(c[H['tipo']]),pv:tx(c[H['proveedor']]),f:tx(c[H['completado']])})}
+if(!RC.length){alert('Puente: no encontré recibos en esta lista. Escribe el número de recibo en Buscar y vuelve a tocar Puente');return}
+if(RC.length>3){alert('Puente: hay '+RC.length+' recibos en la lista. Escribe el número de recibo en Buscar para dejar solo ese y vuelve a tocar Puente');return}
+o={k:'rc',rows:RC,sil:1}}
 else if(d.getElementById('myTables')&&/Proforma/i.test(tx(d.getElementById('myTables')))&&/Cliente/i.test(tx(d.getElementById('myTables')))){
 t=d.getElementById('myTables');var PR=[],RW2=[],pf1,pr1,rc1,rf1,an1,hi;
 try{if(window.jQuery&&jQuery.fn.dataTable&&jQuery.fn.dataTable.isDataTable(t)){RW2=jQuery(t).DataTable().rows().nodes().toArray()}}catch(e){RW2=[]}
@@ -2684,8 +2739,8 @@ I2.onload=function(){try{var w=I2.naturalWidth,h=I2.naturalHeight,s=Math.min(1,3
 I2.onerror=function(){send(o)};I2.src=im.currentSrc||im.src;return}}
 send(o)}catch(e){alert('Puente: '+e.message)}}
 /* Marcador CORTO: cabe en el Chrome del celular (Pocket). Carga puente.js (mismo folder que esta app) y lo ejecuta. */
-function gestorBM(){const app=location.origin+location.pathname,js=app.replace(/[^\/]*$/,'')+'puente.js';
-  return 'javascript:(function(){window.__PUENTE_U='+JSON.stringify(app)+';var s=document.createElement("script");s.src='+JSON.stringify(js)+'+"?t="+Date.now();s.onerror=function(){alert("Puente: no pude cargar puente.js")};(document.head||document.documentElement).appendChild(s)})()'}
+function gestorBM(){const app=location.origin+location.pathname,base=app.replace(/[^\/]*$/,'');
+  return 'javascript:(function(){window.__PUENTE_U='+JSON.stringify(app)+';var h=[].slice.call(document.querySelectorAll("#myTables thead th")).map(function(x){return x.textContent.replace(/\\s+/g," ").trim().toLowerCase()}).join("|"),f=h.indexOf("recibo|oc|")>-1&&h.indexOf("proveedor")>-1?"puente-recibos.js":"puente.js",s=document.createElement("script");s.src='+JSON.stringify(base)+'+f+"?t="+Date.now();s.onerror=function(){alert("Puente: no pude cargar "+f)};(document.head||document.documentElement).appendChild(s)})()'}
 /* Versión completa (solo para computadora; en el celular se corta) */
 function gestorBMFull(){return 'javascript:('+BMCODE.toString().replace(/\s*\n\s*/g,' ')+')('+JSON.stringify(location.origin+location.pathname)+')'}
 function gestorToA(o){
@@ -2945,6 +3000,28 @@ function puFull(o){ // salida de emergencia: abrir la app completa con lo que ma
   puHide();HOMEBACK=true;HMLAST=ISADM?['trf']:[];NAVK=ISADM?'auto':'aut';openAu('auto');$('btnHome').textContent='Menú';
   if(o.k==='fin'){setTimeout(async()=>{await auLoad();AUCUR=String(o.tr||'');AUV=ISADM?'adm':'mine';auPaint()},400);return}
   delete o.sil;setTimeout(()=>auImportGestor(o).catch(e=>toast('Error: '+(e.message||e))),400)}
+/* ---------- Recibo del túnel por el Puente: abre la app con un modal (recibo, OC, proveedor) listo para recibir el Excel PRODUCTOS_RECIBO ---------- */
+function puRecibo(o){
+  const rows=(o.rows||[]).filter(r=>/^\d{5,9}$/.test(String(r.r||'')));
+  puHide();
+  if(!rows.length){puCard({ic:'er',title:'No pude leer el recibo',sub:'Escribe el número de recibo en Buscar (lista de Recibos del sistema) y vuelve a tocar Puente.',btns:puOk});return}
+  let ov=$('rcOv');if(ov)ov.remove();
+  ov=document.createElement('div');ov.id='rcOv';ov.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(20,30,32,.66);display:flex;align-items:center;justify-content:center;padding:16px';
+  const sel=rows.length>1?`<select id="rcSel" class="f" style="margin-bottom:10px">${rows.map((r,i)=>`<option value="${i}">${esc(r.r+' · '+(r.pv||''))}</option>`).join('')}</select>`:'';
+  ov.innerHTML=`<div style="width:min(94vw,440px);background:#fff;color:#2b3a3d;border-radius:14px;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.4);font-family:inherit">
+    <div style="font-size:20px;font-weight:700;margin-bottom:12px">Cargar recibo del túnel</div>${sel}
+    <div id="rcInfo" style="display:grid;gap:6px;font-size:15px;margin-bottom:14px"></div>
+    <label id="rcDrop" style="display:block;border:2px dashed #0b6b6b;border-radius:12px;padding:26px 12px;text-align:center;cursor:pointer;color:#0b6b6b;font-weight:600">📥 Toca para elegir el Excel o arrástralo aquí<br><span style="font-weight:400;font-size:13px;color:#667">PRODUCTOS_RECIBO_n.xlsx</span><input type="file" id="rcFile" accept=".xlsx,.xls,.csv" style="display:none"></label>
+    <button id="rcNo" class="btn" style="width:100%;margin-top:12px">Cancelar</button></div>`;
+  document.body.appendChild(ov);
+  const cur=()=>rows[sel?+$('rcSel').value:0];
+  const paint=()=>{const r=cur();$('rcInfo').innerHTML=[['Recibo','#'+r.r],['Orden de compra',r.oc||'—'],['Proveedor',r.pv||'—']].map(x=>`<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:#667">${esc(x[0])}</span><b style="text-align:right">${esc(x[1])}</b></div>`).join('')};
+  paint();if(sel)$('rcSel').onchange=paint;
+  const go=f=>{if(!f)return;const r=cur();ov.remove();procesarExcel(f,{r:String(r.r),oc:String(r.oc||'').trim(),pv:String(r.pv||'').trim()})};
+  $('rcFile').onchange=e=>go(e.target.files[0]);
+  const dz=$('rcDrop');dz.addEventListener('dragover',e=>{e.preventDefault();dz.style.background='#e6f3f3'});dz.addEventListener('dragleave',()=>{dz.style.background=''});
+  dz.addEventListener('drop',e=>{e.preventDefault();go(e.dataTransfer.files[0])});
+  $('rcNo').onclick=()=>{ov.remove();try{window.close()}catch(e){}}}
 async function puSilent(o){
   puCard({ic:'sp',title:'Procesando…',sub:'Leyendo lo que mandó el Gestor'});
   try{
@@ -3062,6 +3139,7 @@ function gestorHash(){
   const m=location.hash.match(/^#gestor=([\w\-=]+)$/);if(!m)return;let o;   // el base64 puede terminar en = (relleno)
   try{o=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){toast('No pude leer los datos del Gestor');return}
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  if(o&&o.k==='rc'){puRecibo(o);return}   // Recibo del túnel: queda en la bandeja esperando el Excel (no depende del usuario del Gestor)
   if(o&&(o.sil||o.k==='fin')){puSilent(o);return}   // Puente silencioso: solo la tarjeta "Guardado", sin abrir la app
   if(o&&!gestorUserOk(o))return;
   if(o&&(o.k==='tm'||o.k==='ts'||o.k==='pi'||o.k==='pf')){setTimeout(()=>brNew(o).catch(e=>toast('Error: '+(e.message||e))),400);return}
@@ -3081,9 +3159,9 @@ function puenteUserJs(){const app=location.origin+location.pathname,js=app.repla
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
-(function(){if(window.top!==window)return;var A=${JSON.stringify(app)},J=${JSON.stringify(js)};
+(function(){if(window.top!==window)return;var A=${JSON.stringify(app)},J=${JSON.stringify(js)},JR=${JSON.stringify(js.replace(/puente\.js$/,'puente-recibos.js'))};
 function esG(){if(document.querySelector('[id^="MainContent_"],#DisTablas,#myTables'))return 1;var h=document.querySelector('.panel-heading h2');return !!(h&&/^S\\s*#\\d+\\s*-\\s*\\d{5,9}/.test(h.textContent.trim()))}
-function go(){if(window.__puFab||!esG())return;window.__PUENTE_U=A;window.__PUENTE_FAB_ONLY=1;var s=document.createElement('script');s.src=J+'?t='+Date.now();(document.head||document.documentElement).appendChild(s)}
+function go(){if(window.__puFab||!esG())return;window.__PUENTE_U=A;window.__PUENTE_FAB_ONLY=1;var hh=[].slice.call(document.querySelectorAll('#myTables thead th')).map(function(x){return x.textContent.toLowerCase().replace(/[^a-z]/g,'')}).join('|'),s=document.createElement('script');s.src=((hh.indexOf('recibo|oc|')>-1&&hh.indexOf('proveedor')>-1)?JR:J)+'?t='+Date.now();(document.head||document.documentElement).appendChild(s)}
 go();setTimeout(go,1500);setTimeout(go,4000)})();`}
 async function copyPuenteFx(){
   const c=puenteUserJs();let ok=false;
@@ -5209,7 +5287,7 @@ const HOME=[
    {k:'stat',b:'recStat',n:'Estadística',ic:'bars'},
    {k:'pro',b:'recPro',n:'Productividad',ic:'trend',adm:1},{k:'adj',b:'recAdj',n:'Ajustes',ic:'hist',adm:1,modal:1}]},
  {k:'bul',b:'recBul',n:'Etiquetas de bulto',ic:'tag',modal:1,sub:'Imprimir etiquetas'},
- {k:'upl',b:'recUp',n:'Subir archivo',ic:'upl',adm:1,modal:1,sub:'Cargar recibos (Excel o CSV)'},
+ {k:'upl',b:'recUp',n:'Subir archivo',ic:'upl',modal:1,sub:'Cargar recibos (Excel o CSV)'},
  {k:'cfg',b:'btnCfg',n:'Configuración',ic:'gear',modal:1,sub:'Efectos y opciones'}];
 const hmOrb='<svg class="hm-orb" viewBox="0 0 120 120" aria-hidden="true"><circle class="o2" cx="60" cy="60" r="50"/><circle class="o1" cx="60" cy="60" r="57"/><circle class="dt" cx="60" cy="3" r="4"/><circle class="dt" cx="19.7" cy="100.3" r="3"/></svg>';
 function hmNode(path){let list=HOME,node=null;for(const k of path){node=(list||[]).find(x=>x.k===k);if(!node)return null;list=node.ch}return{node,list:list||[]}}
