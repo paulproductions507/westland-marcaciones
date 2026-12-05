@@ -432,6 +432,57 @@ html[data-theme=light] .prcard.ok .prok{color:#fff}
 .scvid video{object-fit:cover!important}
 .scbt{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-top:10px}
 </style>
+<style id="wl-p1">
+/* ===== PARTE 1: tabla cuadriculada en tema claro + verde hoja oscuro + sidebar oscuro ===== */
+:root{--leaf:#14532d;--leaf2:#1b6b3a;--leaf3:#0d3b20;--leafbd:#6f9a79}
+/* Sidebar: todo verde hoja oscuro (ambos temas) */
+html body #sideRail{background:var(--leaf3);border-right:1px solid var(--leaf2)}
+html body #sideRail button{color:#d8f3e0}
+html body #sideRail button:hover,html body #sideRail button.on{background:rgba(255,255,255,.16)}
+html body #sideFly{background:#10401f;border:1px solid var(--leaf2)}
+html body #sideFly .sh{color:#9be3b0}
+html body #sideFly button:hover{background:rgba(255,255,255,.16)}
+/* Tema claro: lista de recibos tipo tabla, con bordes en todas las celdas */
+html[data-theme=light] body #recList{border:1px solid var(--leafbd);border-radius:10px;background:#fff}
+html[data-theme=light] body #recList .rhead,html[data-theme=light] body #recList .rrow{gap:0;padding:0}
+html[data-theme=light] body #recList .rhead>div,html[data-theme=light] body #recList .rrow>div{padding:7px 9px;border-right:1px solid var(--leafbd);border-bottom:1px solid var(--leafbd);min-width:0}
+html[data-theme=light] body #recList .rhead>div:last-child,html[data-theme=light] body #recList .rrow>div:last-child{border-right:0}
+html[data-theme=light] body #recList .rhead{background:var(--leaf);color:#fff;border-bottom:2px solid var(--leaf3)}
+html[data-theme=light] body #recList .rhead>div{border-color:#ffffff33;color:#fff}
+html[data-theme=light] body #recList .rrow{background:#fff;color:#0d2a30}
+html[data-theme=light] body #recList .rrow:nth-child(even){background:#f0f7f1}
+html[data-theme=light] body #recList .rrow:hover{background:#dcefe0}
+html[data-theme=light] body #recList .rrow .rn,html[data-theme=light] body #recList .rpv b{color:var(--leaf3)}
+html[data-theme=light] body #recList .rpv small,html[data-theme=light] body #recList .rpv .msg{color:#35514a;opacity:1}
+html[data-theme=light] body #recList .rpv small b{color:#0d2a30}
+html[data-theme=light] body #recList .pb{background:#d6e5da;border:1px solid var(--leafbd)}
+html[data-theme=light] body #recList .rib{background:#e4efe6;color:var(--leaf3);border:1px solid var(--leafbd)}
+html[data-theme=light] body #recList .rib:hover{background:#cfe5d4}
+/* Tema claro: acentos en verde hoja oscuro */
+html[data-theme=light]{--ac:#14532d;--ac2:#1b6b3a}
+html[data-theme=light] .tab.on{color:#0d3b20;border-color:var(--leaf);background:#dcefe0}
+html[data-theme=light] .btn.pri{background:linear-gradient(135deg,#1b6b3a,#14532d);border:1px solid #0d3b20;color:#fff}
+html[data-theme=light] .top{border-bottom-color:var(--leafbd)}
+
+/* ===== PARTE 2: filas compactas: solo lo importante; fechas y demás van en el detalle (ⓘ) ===== */
+html body #recList .rrow .rpv small,html body #recList .rrow .rpv .msg{display:none!important}
+html body #recList .rhead,html body #recList .rrow{min-width:620px;padding-top:0;padding-bottom:0}
+html body #recList .rrow{font-size:13px}
+html body #recList .rrow>div{padding-top:5px;padding-bottom:5px}
+html body #recList .rpv b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #recList .pb{height:20px}
+html body #recList .rib{padding:3px 7px}
+
+/* ===== PARTE 3: puntito rojo de alerta + tarjeta TÚNEL MANUAL compacta ===== */
+.adot{display:inline-block;width:10px;height:10px;margin-left:6px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 2px #ff3b3040,0 0 8px #ff3b30aa;vertical-align:middle}
+html body #recList>.card.row{padding:8px 12px;margin-bottom:6px;border-radius:12px}
+html body #recList>.card.row .sora{font-size:16px!important;margin-bottom:0!important;line-height:1.2!important}
+html body #recList>.card.row .msg{font-size:12px!important;margin:1px 0 0!important}
+html body #recList>.card.row .big{font-size:22px!important}
+html body #recList>.card.row .btn.sm{padding:5px 10px}
+html[data-theme=light] body #recList>.card.row{background:linear-gradient(135deg,#1b6b3a,#0d3b20);border:1px solid #0d3b20}
+html[data-theme=light] body #recList>.card.row .msg{color:#d8f3e0}
+</style>
 </head>
 <body>
 <div id="stSheet" class="stsheet hide"><div class="stbox"><div class="sthd"><b>Filtrar por tienda</b><button type="button" id="stSheetX" class="btn sm">✕</button></div><div id="stSheetList"></div></div></div>
@@ -699,11 +750,11 @@ async function showRecList(){
   if(recTmOpen&&!ids0.some(isTMid))recTmOpen=false;
   const tmAll=ids0.filter(isTMid),ids=recTmOpen?tmAll:ids0.filter(id=>!isTMid(id));
   if(!ids.length&&!tmAll.length){$('recList').innerHTML=`<div class="msg">${recTab==='c'?'Aún no hay recibos completados.':'No hay recibos en proceso.'}</div>`;return}
-  const isC=recTab==='c',cols=isC?'84px 88px 130px 150px minmax(220px,1fr) 118px 118px 124px':'84px 88px 100px minmax(220px,1fr) 118px 118px 124px';
-  const head=`<div class="rhead" style="grid-template-columns:${cols}"><div>RECIBO</div><div>OC</div>${isC?'<div>COMPLETADO POR</div><div>COMPLETADO</div>':'<div>INGRESO</div>'}<div>PROVEEDOR</div><div>SURTIDO</div><div>DESPACHADO</div><div></div></div>`;
+  const isC=recTab==='c',cols='84px 88px minmax(220px,1fr) 118px 118px 112px';
+  const head=`<div class="rhead" style="grid-template-columns:${cols}"><div>RECIBO</div><div>OC</div><div>PROVEEDOR</div><div>SURTIDO</div><div>DESPACHADO</div><div></div></div>`;
   $('recList').innerHTML=tmHead(tmAll)+head+ids.map(id=>{const it=RECS[id].items,ps=isPs(id),oc=ps?'-':(RECS[id].oc||'—'),cp=COMP[id];
     const cBy=cp?esc(cp.n||cp.u||'—'):'—',cTs=cp?fdt(cp.ts):(PSD[id]?'100 % surtido y despachado':'—');
-    return `<div class="rrow" style="grid-template-columns:${cols}" data-rec="${id}"><div class="rn">${id}</div><div class="ro">${esc(oc)}</div>${isC?`<div>${cBy}</div><div>${cTs}</div>`:`<div>${FECHAS[id]?fdate(FECHAS[id]):'sin fecha'}</div>`}<div class="rpv">${PROV[id]?`<b>${esc(PROV[id])}</b>`:'<b style="color:var(--wn)">Sin proveedor</b>'}<small>${fmt(it.length)} refs · ${fmt(storesFor(it).length)} destinos · ${fmtB(totBul(it))} bultos · ${fmt(it.reduce((a,x)=>a+(x.rec||0),0))} pzas${RECDEP[id]?' · '+esc(RECDEP[id]):''}${FDSP[id]?' · 🚚 '+fdate(FDSP[id]):''}</small><small id="ri-${id}">Ítems …</small><small id="rp-${id}"></small>${id===AUID&&AUPEND.n?`<small style="color:var(--wn)">⏳ ${fmt(AUPEND.n)} transferencia(s) por surtir o chequear · ${fmt(AUPEND.pz)} pzas</small>`:''}${ageBox(id,dn(id))}</div><div><div class="pb"><i id="rb-${id}" style="background:var(--tx)"></i><span id="ra-${id}">…</span></div></div><div><div class="pb"><i id="db-${id}" style="background:#f5a623"></i><span id="da-${id}">…</span></div></div><div class="rac"><button class="rib" data-inforec="${id}" title="Detalle del recibo">ⓘ</button>${ISADM?`${COMP[id]?`<button class="rib" data-reopenrec="${id}" title="Reabrir">↩</button>`:''}<button class="rib" data-fecharec="${id}" title="Fecha y departamento">📅</button>${RECS[id].up?`<button class="rib" data-delrec="${id}" title="Quitar">🗑</button>`:''}`:''}</div></div>`}).join('');
+    return `<div class="rrow" style="grid-template-columns:${cols}" data-rec="${id}"><div class="rn">${id}${ageDot(id,dn(id))}</div><div class="ro">${esc(oc)}</div><div class="rpv">${PROV[id]?`<b>${esc(PROV[id])}</b>`:'<b style="color:var(--wn)">Sin proveedor</b>'}<small>${fmt(it.length)} refs · ${fmt(storesFor(it).length)} destinos · ${fmtB(totBul(it))} bultos · ${fmt(it.reduce((a,x)=>a+(x.rec||0),0))} pzas${RECDEP[id]?' · '+esc(RECDEP[id]):''}${FDSP[id]?' · 🚚 '+fdate(FDSP[id]):''}</small><small id="ri-${id}">Ítems …</small><small id="rp-${id}"></small>${id===AUID&&AUPEND.n?`<small style="color:var(--wn)">⏳ ${fmt(AUPEND.n)} transferencia(s) por surtir o chequear · ${fmt(AUPEND.pz)} pzas</small>`:''}${ageBox(id,dn(id))}</div><div><div class="pb"><i id="rb-${id}" style="background:var(--tx)"></i><span id="ra-${id}">…</span></div></div><div><div class="pb"><i id="db-${id}" style="background:#f5a623"></i><span id="da-${id}">…</span></div></div><div class="rac"><button class="rib" data-inforec="${id}" title="Detalle del recibo">ⓘ</button>${ISADM?`${COMP[id]?`<button class="rib" data-reopenrec="${id}" title="Reabrir">↩</button>`:''}<button class="rib" data-fecharec="${id}" title="Fecha y departamento">📅</button>${RECS[id].up?`<button class="rib" data-delrec="${id}" title="Quitar">🗑</button>`:''}`:''}</div></div>`}).join('');
   recFilter();
   const GP=window._RGP={};let PROG={};try{PROG=(await get(R(db,'meta_v1/consultas_prog'))).val()||{}}catch(e){}
   for(const id of ids){try{let g=PROG[id];
@@ -1542,6 +1593,11 @@ function ageInner(k,from,au){const f=/^\d{9,}$/.test(String(from))?+from:from,n=
   if(k==='p')return `<span style="${st}">⏱ ${ageTxt(n)} en proceso${n>=AGE_ALERT?' · ⚠ más de un mes: hay que culminarlo':n>=AGE_WARN?' · revisar':''}</span>`;
   if(k==='u')return `<span style="${st}">🚚 Último despacho: ${fdate(f)} · ${n===0?'hoy':'hace '+ageTxt(n)}${n>=AGE_ALERT_AU?' · ⚠ sin despachar':''}</span>`;
   if(k==='o')return `<span style="${st}">⏳ Pendiente más antiguo: hace ${ageTxt(n)} (${fdate(ymd(f))})</span>`;return''}
+function ageDot(id,done){
+  if(done)return'';let n=null,al=AGE_ALERT,tt='';
+  if(isPs(id)){const o=PSCUT[id];if(!o)return'';const d=[...o.days].sort(),last=d[d.length-1];if(!last)return'';n=daysBetween(last,today());al=AGE_ALERT_AU;tt='Sin despachar hace '+ageTxt(n)}
+  else{const ing=FECHAS[id];if(!ing)return'';n=daysBetween(ing,today());tt='Más de un mes en proceso: '+ageTxt(n)}
+  return n!=null&&n>=al?`<span class="adot" title="${esc(tt)}"></span>`:''}
 function ageBox(id,done){
   if(isPs(id)){const o=PSCUT[id];if(!o)return'';const days=[...o.days].sort(),last=days[days.length-1],prev=days[days.length-2];let h='';
     h+=last?`<div class="msg" data-agek="u" data-agefrom="${last}" style="margin:2px 0 0">${ageInner('u',last,1)}</div>`:`<div class="msg" style="margin:2px 0 0;color:var(--wn)">🚚 Sin despachos registrados todavía</div>`;
@@ -5385,7 +5441,7 @@ function recInfo(id){
    +row('Referencias',fmt(it.length))+row('Destinos',fmt(st.length))+row('Bultos',fmtB(totBul(it)))+row('Piezas recibidas',fmt(it.reduce((a,x)=>a+(x.rec||0),0)))
    +(g.n!==undefined?row('Ítems surtidos',`${fmt(g.si||0)}/${fmt(g.n||0)}`)+row('Ítems despachados',`${fmt(g.r||0)}/${fmt(g.n||0)}`):'')
    +(g.A!==undefined?row('Piezas surtidas',`${fmt(g.S||0)}/${fmt(g.A||0)}`)+row('Por surtir',fmt(Math.max(0,(g.A||0)-(g.S||0)))):'')
-   +`<div class="lbl" style="margin-top:12px">Piezas por tienda</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:6px">${st.map(t=>`<div style="background:rgba(255,255,255,.07);border-radius:8px;padding:6px 8px"><div class="msg" style="margin:0;font-size:11px">${esc(LN(t))}</div><b>${fmt(tot[t]||0)}</b></div>`).join('')}</div>`
+   +`<div style="margin-top:10px">${ageBox(id,!!cp)}</div><div class="lbl" style="margin-top:12px">Piezas por tienda</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:6px">${st.map(t=>`<div style="background:rgba(255,255,255,.07);border-radius:8px;padding:6px 8px"><div class="msg" style="margin:0;font-size:11px">${esc(LN(t))}</div><b>${fmt(tot[t]||0)}</b></div>`).join('')}</div>`
    +`<button class="btn" id="askNo" style="width:100%;margin-top:14px">Cerrar</button>`;
   $('mask').classList.remove('hide')}
 /* ---------- Riel lateral de accesos directos (como el menú del sistema): saltar a otra pantalla sin pasar por el menú ---------- */
