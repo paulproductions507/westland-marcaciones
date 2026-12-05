@@ -433,55 +433,56 @@ html[data-theme=light] .prcard.ok .prok{color:#fff}
 .scbt{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-top:10px}
 </style>
 <style id="wl-p1">
-/* ===== PARTE 1: tabla cuadriculada en tema claro + verde hoja oscuro + sidebar oscuro ===== */
-:root{--leaf:#14532d;--leaf2:#1b6b3a;--leaf3:#0d3b20;--leafbd:#6f9a79}
-/* Sidebar: todo verde hoja oscuro (ambos temas) */
-html body #sideRail{background:var(--leaf3);border-right:1px solid var(--leaf2)}
-html body #sideRail button{color:#d8f3e0}
-html body #sideRail button:hover,html body #sideRail button.on{background:rgba(255,255,255,.16)}
-html body #sideFly{background:#10401f;border:1px solid var(--leaf2)}
-html body #sideFly .sh{color:#9be3b0}
-html body #sideFly button:hover{background:rgba(255,255,255,.16)}
-/* Tema claro: lista de recibos tipo tabla, con bordes en todas las celdas */
-html[data-theme=light] body #recList{border:1px solid var(--leafbd);border-radius:10px;background:#fff}
-html[data-theme=light] body #recList .rhead,html[data-theme=light] body #recList .rrow{gap:0;padding:0}
-html[data-theme=light] body #recList .rhead>div,html[data-theme=light] body #recList .rrow>div{padding:7px 9px;border-right:1px solid var(--leafbd);border-bottom:1px solid var(--leafbd);min-width:0}
-html[data-theme=light] body #recList .rhead>div:last-child,html[data-theme=light] body #recList .rrow>div:last-child{border-right:0}
-html[data-theme=light] body #recList .rhead{background:var(--leaf);color:#fff;border-bottom:2px solid var(--leaf3)}
-html[data-theme=light] body #recList .rhead>div{border-color:#ffffff33;color:#fff}
-html[data-theme=light] body #recList .rrow{background:#fff;color:#0d2a30}
-html[data-theme=light] body #recList .rrow:nth-child(even){background:#f0f7f1}
-html[data-theme=light] body #recList .rrow:hover{background:#dcefe0}
-html[data-theme=light] body #recList .rrow .rn,html[data-theme=light] body #recList .rpv b{color:var(--leaf3)}
-html[data-theme=light] body #recList .rpv small,html[data-theme=light] body #recList .rpv .msg{color:#35514a;opacity:1}
-html[data-theme=light] body #recList .rpv small b{color:#0d2a30}
-html[data-theme=light] body #recList .pb{background:#d6e5da;border:1px solid var(--leafbd)}
-html[data-theme=light] body #recList .rib{background:#e4efe6;color:var(--leaf3);border:1px solid var(--leafbd)}
-html[data-theme=light] body #recList .rib:hover{background:#cfe5d4}
-/* Tema claro: acentos en verde hoja oscuro */
-html[data-theme=light]{--ac:#14532d;--ac2:#1b6b3a}
-html[data-theme=light] .tab.on{color:#0d3b20;border-color:var(--leaf);background:#dcefe0}
-html[data-theme=light] .btn.pri{background:linear-gradient(135deg,#1b6b3a,#14532d);border:1px solid #0d3b20;color:#fff}
-html[data-theme=light] .top{border-bottom-color:var(--leafbd)}
+/* ===== Petróleo del encabezado "Centro de distribución Westland" (turquesa fuerte oscuro) ===== */
+:root{--pt1:#0e4c5a;--pt2:#17697a;--pt3:#06303a;--ptbd:#5b9aa6}
+/* Sidebar: todo petróleo oscuro (ambos temas) */
+html body #sideRail{background:linear-gradient(180deg,#0a3d49,#06303a);border-right:1px solid var(--pt2)}
+html body #sideRail button{color:#d6f3f1}
+html body #sideRail button:hover,html body #sideRail button.on{background:rgba(45,226,201,.18)}
+html body #sideFly{background:#0a3d49;border:1px solid var(--pt2)}
+html body #sideFly .sh{color:#7fe3d6}
+html body #sideFly button:hover{background:rgba(45,226,201,.18)}
 
-/* ===== PARTE 2: filas compactas: solo lo importante; fechas y demás van en el detalle (ⓘ) ===== */
-html body #recList .rrow .rpv small,html body #recList .rrow .rpv .msg{display:none!important}
-html body #recList .rhead,html body #recList .rrow{min-width:620px;padding-top:0;padding-bottom:0}
+/* ===== Lista de recibos: tabla compacta con cuadrícula y dos tonalidades alternas ===== */
+html body #recList{border:1px solid var(--pt2);border-radius:10px;overflow-x:auto}
+html body #recList .rhead,html body #recList .rrow{gap:0;padding:0;min-width:620px}
+html body #recList .rhead>div,html body #recList .rrow>div{padding:5px 9px;border-right:1px solid var(--pt2);border-bottom:1px solid var(--pt2);min-width:0}
+html body #recList .rhead>div:last-child,html body #recList .rrow>div:last-child{border-right:0}
+html body #recList .rhead{background:linear-gradient(180deg,var(--pt1),var(--pt3));color:#fff;border-bottom:2px solid var(--pt2)}
+html body #recList .rhead>div{color:#fff}
 html body #recList .rrow{font-size:13px}
-html body #recList .rrow>div{padding-top:5px;padding-bottom:5px}
+html body #recList .rrow .rpv small,html body #recList .rrow .rpv .msg{display:none!important}
 html body #recList .rpv b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html body #recList .pb{height:20px}
 html body #recList .rib{padding:3px 7px}
+html body #recList .rac{gap:4px;justify-content:flex-end}
+/* barra de surtido legible en oscuro */
+html:not([data-theme=light]) body #recList .pb i[id^=rb-]{background:linear-gradient(90deg,#0fb5a8,#2de2c9)!important}
+/* oscuro: dos tonos alternos */
+html:not([data-theme=light]) body #recList{background:#052c35}
+html:not([data-theme=light]) body #recList .rrow:nth-child(odd){background:#0a3d49}
+html:not([data-theme=light]) body #recList .rrow:nth-child(even){background:#0e4c5a}
+html:not([data-theme=light]) body #recList .rrow:hover{background:#17697a}
+html:not([data-theme=light]) body #recList .pb{background:#021418;border:1px solid var(--pt2)}
+html:not([data-theme=light]) body #recList .rib{background:#06303a;border:1px solid var(--pt2)}
+/* claro: dos tonos alternos */
+html[data-theme=light] body #recList{background:#fff;border-color:var(--ptbd)}
+html[data-theme=light] body #recList .rhead>div,html[data-theme=light] body #recList .rrow>div{border-color:var(--ptbd)}
+html[data-theme=light] body #recList .rrow{background:#fff;color:#0d2a30}
+html[data-theme=light] body #recList .rrow:nth-child(even){background:#e6f1f4}
+html[data-theme=light] body #recList .rrow:hover{background:#cfe5ea}
+html[data-theme=light] body #recList .rrow .rn,html[data-theme=light] body #recList .rpv b{color:#06303a}
+html[data-theme=light] body #recList .pb{background:#d0e3e8;border:1px solid var(--ptbd)}
+html[data-theme=light] body #recList .rib{background:#e2eef1;color:#06303a;border:1px solid var(--ptbd)}
+html[data-theme=light] body #recList .rib:hover{background:#c6dfe5}
 
-/* ===== PARTE 3: puntito rojo de alerta + tarjeta TÚNEL MANUAL compacta ===== */
+/* ===== Puntito rojo + tarjeta TÚNEL MANUAL compacta ===== */
 .adot{display:inline-block;width:10px;height:10px;margin-left:6px;border-radius:50%;background:#ff3b30;box-shadow:0 0 0 2px #ff3b3040,0 0 8px #ff3b30aa;vertical-align:middle}
 html body #recList>.card.row{padding:8px 12px;margin-bottom:6px;border-radius:12px}
 html body #recList>.card.row .sora{font-size:16px!important;margin-bottom:0!important;line-height:1.2!important}
 html body #recList>.card.row .msg{font-size:12px!important;margin:1px 0 0!important}
 html body #recList>.card.row .big{font-size:22px!important}
 html body #recList>.card.row .btn.sm{padding:5px 10px}
-html[data-theme=light] body #recList>.card.row{background:linear-gradient(135deg,#1b6b3a,#0d3b20);border:1px solid #0d3b20}
-html[data-theme=light] body #recList>.card.row .msg{color:#d8f3e0}
 </style>
 </head>
 <body>
@@ -754,7 +755,7 @@ async function showRecList(){
   const head=`<div class="rhead" style="grid-template-columns:${cols}"><div>RECIBO</div><div>OC</div><div>PROVEEDOR</div><div>SURTIDO</div><div>DESPACHADO</div><div></div></div>`;
   $('recList').innerHTML=tmHead(tmAll)+head+ids.map(id=>{const it=RECS[id].items,ps=isPs(id),oc=ps?'-':(RECS[id].oc||'—'),cp=COMP[id];
     const cBy=cp?esc(cp.n||cp.u||'—'):'—',cTs=cp?fdt(cp.ts):(PSD[id]?'100 % surtido y despachado':'—');
-    return `<div class="rrow" style="grid-template-columns:${cols}" data-rec="${id}"><div class="rn">${id}${ageDot(id,dn(id))}</div><div class="ro">${esc(oc)}</div><div class="rpv">${PROV[id]?`<b>${esc(PROV[id])}</b>`:'<b style="color:var(--wn)">Sin proveedor</b>'}<small>${fmt(it.length)} refs · ${fmt(storesFor(it).length)} destinos · ${fmtB(totBul(it))} bultos · ${fmt(it.reduce((a,x)=>a+(x.rec||0),0))} pzas${RECDEP[id]?' · '+esc(RECDEP[id]):''}${FDSP[id]?' · 🚚 '+fdate(FDSP[id]):''}</small><small id="ri-${id}">Ítems …</small><small id="rp-${id}"></small>${id===AUID&&AUPEND.n?`<small style="color:var(--wn)">⏳ ${fmt(AUPEND.n)} transferencia(s) por surtir o chequear · ${fmt(AUPEND.pz)} pzas</small>`:''}${ageBox(id,dn(id))}</div><div><div class="pb"><i id="rb-${id}" style="background:var(--tx)"></i><span id="ra-${id}">…</span></div></div><div><div class="pb"><i id="db-${id}" style="background:#f5a623"></i><span id="da-${id}">…</span></div></div><div class="rac"><button class="rib" data-inforec="${id}" title="Detalle del recibo">ⓘ</button>${ISADM?`${COMP[id]?`<button class="rib" data-reopenrec="${id}" title="Reabrir">↩</button>`:''}<button class="rib" data-fecharec="${id}" title="Fecha y departamento">📅</button>${RECS[id].up?`<button class="rib" data-delrec="${id}" title="Quitar">🗑</button>`:''}`:''}</div></div>`}).join('');
+    return `<div class="rrow" style="grid-template-columns:${cols}" data-rec="${id}"><div class="rn">${id}${ageDot(id,dn(id))}</div><div class="ro">${esc(oc)}</div><div class="rpv">${PROV[id]?`<b>${esc(PROV[id])}</b>`:'<b style="color:var(--wn)">Sin proveedor</b>'}<small>${fmt(it.length)} refs · ${fmt(storesFor(it).length)} destinos · ${fmtB(totBul(it))} bultos · ${fmt(it.reduce((a,x)=>a+(x.rec||0),0))} pzas${RECDEP[id]?' · '+esc(RECDEP[id]):''}${FDSP[id]?' · 🚚 '+fdate(FDSP[id]):''}</small><small id="ri-${id}">Ítems …</small><small id="rp-${id}"></small>${id===AUID&&AUPEND.n?`<small style="color:var(--wn)">⏳ ${fmt(AUPEND.n)} transferencia(s) por surtir o chequear · ${fmt(AUPEND.pz)} pzas</small>`:''}${ageBox(id,dn(id))}</div><div><div class="pb"><i id="rb-${id}" style="background:var(--tx)"></i><span id="ra-${id}">…</span></div></div><div><div class="pb"><i id="db-${id}" style="background:#f5a623"></i><span id="da-${id}">…</span></div></div><div class="rac"><button class="rib" data-inforec="${id}" title="Detalle del recibo">ⓘ</button>${ISADM?`${COMP[id]?`<button class="rib" data-reopenrec="${id}" title="Reabrir">↩</button>`:(isC?`<button class="rib" disabled style="visibility:hidden">↩</button>`:'')}<button class="rib" data-fecharec="${id}" title="Fecha y departamento">📅</button>${RECS[id].up?`<button class="rib" data-delrec="${id}" title="Quitar">🗑</button>`:`<button class="rib" disabled style="visibility:hidden">🗑</button>`}`:''}</div></div>`}).join('');
   recFilter();
   const GP=window._RGP={};let PROG={};try{PROG=(await get(R(db,'meta_v1/consultas_prog'))).val()||{}}catch(e){}
   for(const id of ids){try{let g=PROG[id];
