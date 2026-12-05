@@ -674,7 +674,7 @@ function tmHead(tm){
   return `<div class="card row" style="display:block;cursor:pointer" data-tmgrp="1"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div class="sora" style="font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:27px;font-weight:800;color:#fff;line-height:1.15;margin-bottom:4px">✍️ TÚNEL MANUAL</div><div class="msg" style="margin:2px 0 0">${fmt(tm.length)} túnel(es) ${recTab==='c'?'completado(s)':'en proceso'} · más reciente: <b>${esc(String(nw).slice(2))}</b>${FECHAS[nw]?' · '+fdate(FECHAS[nw]):''}</div></div><div class="big" style="font:800 28px 'Inter',sans-serif;color:var(--tx)">›</div></div></div>`}
 function recFilter(){
   const q=sinAcc(($('recQ')&&$('recQ').value)||'').trim(),cs=[...document.querySelectorAll('#recList [data-rec]')];let n=0;
-  cs.forEach(c=>{const ok=!q||sinAcc(c.dataset.rec+' '+((c.querySelector('.sora')||{}).textContent||'')).includes(q);c.style.display=ok?'':'none';if(ok)n++});
+  cs.forEach(c=>{const ok=!q||sinAcc(c.dataset.rec+' '+((c.querySelector('.ro')||{}).textContent||'')+' '+((c.querySelector('.rpv b')||{}).textContent||'')).includes(q);c.style.display=ok?'':'none';if(ok)n++});
   let m=$('recNone');if(!m){m=document.createElement('div');m.id='recNone';m.className='msg';m.textContent='No hay recibos que coincidan con la búsqueda.';$('recList').appendChild(m)}
   m.style.display=q&&cs.length&&!n?'':'none'}
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='recQ')recFilter()});
@@ -699,9 +699,13 @@ async function showRecList(){
   if(recTmOpen&&!ids0.some(isTMid))recTmOpen=false;
   const tmAll=ids0.filter(isTMid),ids=recTmOpen?tmAll:ids0.filter(id=>!isTMid(id));
   if(!ids.length&&!tmAll.length){$('recList').innerHTML=`<div class="msg">${recTab==='c'?'Aún no hay recibos completados.':'No hay recibos en proceso.'}</div>`;return}
-  $('recList').innerHTML=tmHead(tmAll)+ids.map(id=>{const it=RECS[id].items;return `<div class="card row rcc" style="display:block;cursor:pointer;padding:10px 14px" data-rec="${id}"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="flex:1 1 230px;min-width:0;overflow-wrap:anywhere"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">${PROV[id]?`<div class="sora" style="font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:17px;font-weight:800;color:#fff;line-height:1.2;letter-spacing:-.01em">${esc(PROV[id])}</div>`:'<div class="msg" style="margin:0;color:var(--wn)">Sin proveedor</div>'}<div class="sora" style="font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;font-weight:700;color:var(--tx);opacity:.85">#${id}</div></div><div class="msg" style="margin:2px 0 0">${fmt(it.length)} referencias · ${fmt(storesFor(it).length)} destinos · ${fmtB(totBul(it))} bultos · ${fmt(it.reduce((a,x)=>a+(x.rec||0),0))} piezas</div>${COMP[id]?`<div class="msg" style="margin:2px 0 0">✔ Completado · ${fdt(COMP[id].ts)} · ${esc(COMP[id].n||'')}</div>`:PSD[id]?'<div class="msg" style="margin:2px 0 0">✔ Completado · 100% surtido y despachado</div>':''}<div class="msg" id="ri-${id}" style="margin:2px 0 0;color:var(--tx)">Ítems …</div><div class="msg" id="rp-${id}" style="margin:2px 0 0;color:var(--tx)"></div>${id===AUID&&AUPEND.n?`<div class="msg" style="margin:2px 0 0;color:var(--wn)">⏳ ${fmt(AUPEND.n)} transferencia(s) por surtir o chequear · ${fmt(AUPEND.pz)} pzas</div>`:''}${RECDEP[id]?`<div class="msg" style="margin:2px 0 0">🏷 Departamento: <b>${esc(RECDEP[id])}</b></div>`:''}<div class="msg" style="margin:2px 0 0">📅 Ingreso: ${FECHAS[id]?fdate(FECHAS[id]):'sin fecha'}${FDSP[id]?' · 🚚 Despacho: '+fdate(FDSP[id]):''}</div>${ageBox(id,dn(id))}</div><div style="text-align:right;display:flex;gap:14px;flex:none;margin-left:auto"><div><div class="big" id="ra-${id}" style="font:800 17px 'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--tx)">…</div><div class="lbl">surtido</div></div><div><div class="big" id="da-${id}" style="font:800 17px 'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#f5a623">…</div><div class="lbl">despacho</div></div></div></div><div class="bar" style="height:7px;margin-top:8px"><i id="rb-${id}" style="width:0;background:var(--tx)"></i></div><div class="bar" style="height:7px;margin-top:4px"><i id="db-${id}" style="width:0;background:#f5a623"></i></div>${ISADM?`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px">${COMP[id]?`<button class="btn sm" data-reopenrec="${id}">↩ Reabrir</button>`:''}<button class="btn sm" data-fecharec="${id}">📅 Fecha y departamento</button>${RECS[id].up?`<button class="btn sm" data-delrec="${id}">🗑 Quitar</button>`:''}</div>`:''}</div>`}).join('');
+  const isC=recTab==='c',cols=isC?'84px 88px 130px 150px minmax(220px,1fr) 118px 118px 124px':'84px 88px 100px minmax(220px,1fr) 118px 118px 124px';
+  const head=`<div class="rhead" style="grid-template-columns:${cols}"><div>RECIBO</div><div>OC</div>${isC?'<div>COMPLETADO POR</div><div>COMPLETADO</div>':'<div>INGRESO</div>'}<div>PROVEEDOR</div><div>SURTIDO</div><div>DESPACHADO</div><div></div></div>`;
+  $('recList').innerHTML=tmHead(tmAll)+head+ids.map(id=>{const it=RECS[id].items,ps=isPs(id),oc=ps?'-':(RECS[id].oc||'—'),cp=COMP[id];
+    const cBy=cp?esc(cp.n||cp.u||'—'):'—',cTs=cp?fdt(cp.ts):(PSD[id]?'100 % surtido y despachado':'—');
+    return `<div class="rrow" style="grid-template-columns:${cols}" data-rec="${id}"><div class="rn">${id}</div><div class="ro">${esc(oc)}</div>${isC?`<div>${cBy}</div><div>${cTs}</div>`:`<div>${FECHAS[id]?fdate(FECHAS[id]):'sin fecha'}</div>`}<div class="rpv">${PROV[id]?`<b>${esc(PROV[id])}</b>`:'<b style="color:var(--wn)">Sin proveedor</b>'}<small>${fmt(it.length)} refs · ${fmt(storesFor(it).length)} destinos · ${fmtB(totBul(it))} bultos · ${fmt(it.reduce((a,x)=>a+(x.rec||0),0))} pzas${RECDEP[id]?' · '+esc(RECDEP[id]):''}${FDSP[id]?' · 🚚 '+fdate(FDSP[id]):''}</small><small id="ri-${id}">Ítems …</small><small id="rp-${id}"></small>${id===AUID&&AUPEND.n?`<small style="color:var(--wn)">⏳ ${fmt(AUPEND.n)} transferencia(s) por surtir o chequear · ${fmt(AUPEND.pz)} pzas</small>`:''}${ageBox(id,dn(id))}</div><div><div class="pb"><i id="rb-${id}" style="background:var(--tx)"></i><span id="ra-${id}">…</span></div></div><div><div class="pb"><i id="db-${id}" style="background:#f5a623"></i><span id="da-${id}">…</span></div></div><div class="rac"><button class="rib" data-inforec="${id}" title="Detalle del recibo">ⓘ</button>${ISADM?`${COMP[id]?`<button class="rib" data-reopenrec="${id}" title="Reabrir">↩</button>`:''}<button class="rib" data-fecharec="${id}" title="Fecha y departamento">📅</button>${RECS[id].up?`<button class="rib" data-delrec="${id}" title="Quitar">🗑</button>`:''}`:''}</div></div>`}).join('');
   recFilter();
-  const GP={};let PROG={};try{PROG=(await get(R(db,'meta_v1/consultas_prog'))).val()||{}}catch(e){}
+  const GP=window._RGP={};let PROG={};try{PROG=(await get(R(db,'meta_v1/consultas_prog'))).val()||{}}catch(e){}
   for(const id of ids){try{let g=PROG[id];
     if(!g||g.si===undefined||g.A===undefined){ // primera vez para este recibo: se calcula una sola vez y se guarda el resumen
       const [sn,dn]=await Promise.all([get(R(db,`meta_v1/consultas/${id}/log`)),get(R(db,`meta_v1/consultas/${id}/desp`))]);
@@ -722,6 +726,7 @@ $('recTabs').addEventListener('change',e=>{if(e.target.id!=='recSortSel')return;
 $('recTabs').addEventListener('click',e=>{const b=e.target.closest('[data-rtab]');if(b){recTab=b.dataset.rtab;showRecList()}});
 $('recList').addEventListener('click',async e=>{
   const tg=e.target.closest('[data-tmgrp]');if(tg){recTmOpen=tg.dataset.tmgrp==='1';showRecList();window.scrollTo(0,0);return}
+  const ib=e.target.closest('[data-inforec]');if(ib){e.stopPropagation();recInfo(ib.dataset.inforec);return}
   const ro=e.target.closest('[data-reopenrec]');
   if(ro){e.stopPropagation();const id=ro.dataset.reopenrec;if(!confirm(`¿Reabrir el recibo ${id}? Vuelve a la lista En proceso.`))return;try{await remove(R(db,'meta_v1/consultas_comp/'+id));delete COMP[id];recTab='a';toast('Recibo reabierto');showRecList()}catch(err){toast('Error: '+(err.code||err.message))}return}
   const fe=e.target.closest('[data-fecharec]');
@@ -2973,6 +2978,29 @@ function gestorUserOk(o){
 const toastRaw=toast;
 (function(){const st=document.createElement('style');st.textContent=`
 #recList .rcc .msg{font-size:12px!important;margin:1px 0 0!important;line-height:1.3}#recList .rcc .lbl{font-size:10px}#recList .rcc .btn.sm{padding:4px 10px;font-size:12px}
+#recList{overflow-x:auto}
+#recList .rhead,#recList .rrow{display:grid;gap:8px;align-items:center;min-width:800px;padding:7px 10px}
+#recList .rhead{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--mu,#9bb);border-bottom:2px solid rgba(255,255,255,.18)}
+#recList .rrow{font-size:13px;border-bottom:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);cursor:pointer}
+#recList .rrow:hover{background:rgba(255,255,255,.1)}
+#recList .rrow .rn{font-weight:800;font-size:14px}
+#recList .rpv{min-width:0;overflow-wrap:anywhere}#recList .rpv b{display:block;font-size:14px;font-weight:700;color:#fff}
+#recList .rpv small,#recList .rpv .msg{display:block;font-size:11px!important;margin:1px 0 0!important;opacity:.85;line-height:1.3}
+#recList .pb{position:relative;height:18px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+#recList .pb i{display:block;height:100%;width:0}
+#recList .pb span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+#recList .rac{display:flex;gap:4px;justify-content:flex-end}
+#recList .rib{border:0;border-radius:6px;padding:5px 8px;font-size:13px;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+#recList .rib:hover{background:rgba(255,255,255,.28)}
+#sideRail{position:fixed;left:0;top:0;bottom:0;width:54px;background:#0b1f2a;z-index:60;display:none;flex-direction:column;align-items:center;padding-top:70px;gap:4px;border-right:1px solid rgba(255,255,255,.1)}
+body.rail #sideRail{display:flex}body.rail #app{padding-left:56px}
+#sideRail button{width:42px;height:42px;border:0;border-radius:10px;background:transparent;color:#cfe8ea;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#sideRail button:hover,#sideRail button.on{background:rgba(255,255,255,.14)}
+#sideRail svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sideFly{position:fixed;left:58px;z-index:61;min-width:210px;background:#102a38;border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+#sideFly .sh{font-size:11px;letter-spacing:.05em;color:#8fb;padding:6px 12px 2px}
+#sideFly button{display:block;width:100%;text-align:left;padding:9px 12px;color:#fff;background:none;border:0;border-radius:8px;font-size:14px;cursor:pointer}
+#sideFly button:hover{background:rgba(255,255,255,.14)}
 #puOv{position:fixed;inset:0;z-index:100000;background:rgba(48,52,56,.62);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;padding:16px}
 #puCard{position:relative;width:min(94vw,430px);max-height:92vh;overflow:auto;background:#fff;color:#545454;border-radius:14px;padding:26px 22px 30px;text-align:center;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.35)}
 #puCard .puIc{width:84px;height:84px;border-radius:50%;margin:0 auto 16px;border:4px solid;display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1;font-weight:300}
@@ -5346,6 +5374,53 @@ function navSave(){try{if(!_vis('app'))return;let st=null;
   else if(['v-stat','v-auto','v-pdn','v-pro','v-pal','v-pkl'].some(_vis)&&NAVK)st={v:'other',hk:NAVK,hl:HMLAST.slice()};
   if(st){st.ts=Date.now();st.u=USER||'';sessionStorage.setItem('cons_nav',JSON.stringify(st))}}catch(e){}}
 const navClear=()=>{try{sessionStorage.removeItem('cons_nav')}catch(e){}};
+/* ---------- Detalle global del recibo (botón ⓘ) ---------- */
+function recInfo(id){
+  const r=RECS[id]||{},it=r.items||[],g=(window._RGP||{})[id]||{},st=storesFor(it),cp=COMP[id];
+  const row=(a,b)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.1)"><span class="msg" style="margin:0">${esc(a)}</span><b style="text-align:right">${b}</b></div>`;
+  const tot={};st.forEach(t=>tot[t]=it.reduce((a,x)=>a+(x.s[t]||0),0));
+  $('maskBody').innerHTML=`<h2 style="font-size:19px;margin-bottom:2px">Recibo #${esc(id)}</h2><div class="msg" style="margin:0 0 8px">${esc(PROV[id]||'Sin proveedor')}</div>`
+   +row('Orden de compra',esc(isPs(id)?'-':(r.oc||'—')))+row('Departamento',esc(RECDEP[id]||'—'))+row('Ingreso',FECHAS[id]?fdate(FECHAS[id]):'sin fecha')+(FDSP[id]?row('Despacho',fdate(FDSP[id])):'')
+   +(cp?row('Completado por',esc(cp.n||cp.u||'—'))+row('Completado',fdt(cp.ts)):'')
+   +row('Referencias',fmt(it.length))+row('Destinos',fmt(st.length))+row('Bultos',fmtB(totBul(it)))+row('Piezas recibidas',fmt(it.reduce((a,x)=>a+(x.rec||0),0)))
+   +(g.n!==undefined?row('Ítems surtidos',`${fmt(g.si||0)}/${fmt(g.n||0)}`)+row('Ítems despachados',`${fmt(g.r||0)}/${fmt(g.n||0)}`):'')
+   +(g.A!==undefined?row('Piezas surtidas',`${fmt(g.S||0)}/${fmt(g.A||0)}`)+row('Por surtir',fmt(Math.max(0,(g.A||0)-(g.S||0)))):'')
+   +`<div class="lbl" style="margin-top:12px">Piezas por tienda</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:6px">${st.map(t=>`<div style="background:rgba(255,255,255,.07);border-radius:8px;padding:6px 8px"><div class="msg" style="margin:0;font-size:11px">${esc(LN(t))}</div><b>${fmt(tot[t]||0)}</b></div>`).join('')}</div>`
+   +`<button class="btn" id="askNo" style="width:100%;margin-top:14px">Cerrar</button>`;
+  $('mask').classList.remove('hide')}
+/* ---------- Riel lateral de accesos directos (como el menú del sistema): saltar a otra pantalla sin pasar por el menú ---------- */
+const _vis2=id=>{const e=$(id);return !!e&&!e.classList.contains('hide')};
+(function(){
+  const rail=document.createElement('div');rail.id='sideRail';document.body.appendChild(rail);
+  const fly=document.createElement('div');fly.id='sideFly';fly.className='hide';document.body.appendChild(fly);
+  let sig='';
+  const vis=x=>(!x.adm||ISADM)&&(!x.noadm||!ISADM);
+  function flat(list,out,lab){for(const x of list.filter(vis)){if(x.ch){out.push({h:x.n});flat(x.ch,out)}else out.push(x)}return out}
+  function go(def){
+    fly.classList.add('hide');
+    ['v-stat','v-auto','v-pro','v-pdn','v-pal','v-pkl','v-recibo','v-rec','mst'].forEach(i=>{const e=$(i);if(e)e.classList.add('hide')});
+    $('v-home').classList.add('hide');delete document.body.dataset.home;
+    if(def.k==='rec'){HOMEBACK=false;recTmOpen=false;$('btnHome').textContent='Recibos';showRecList();return}
+    if(def.modal){$(def.b).click();return}
+    HMLAST=[];NAVK=def.k;HOMEBACK=true;$(def.b).click();$('btnHome').textContent='Menú'}
+  function build(){
+    const items=HOME.filter(vis);
+    rail.innerHTML=`<button data-sk="__home" title="Menú principal"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></button>`+items.map(x=>`<button data-sk="${x.k}" title="${esc(x.n)}"><svg viewBox="0 0 24 24">${HIC[x.ic]||''}</svg></button>`).join('')}
+  rail.addEventListener('click',e=>{
+    const b=e.target.closest('[data-sk]');if(!b)return;e.stopPropagation();const k=b.dataset.sk;
+    if(k==='__home'){fly.classList.add('hide');showHome([]);return}
+    const def=HOME.find(x=>x.k===k);if(!def)return;
+    if(!def.ch){go(def);return}
+    const lst=flat(def.ch,[]);
+    fly.innerHTML=`<div class="sh">${esc(def.n.toUpperCase())}</div>`+lst.map((x,i)=>x.h?`<div class="sh">${esc(x.h.toUpperCase())}</div>`:`<button data-fk="${x.k}">${esc(x.n)}</button>`).join('');
+    fly._l=lst;fly.style.top=Math.max(8,b.getBoundingClientRect().top)+'px';fly.classList.remove('hide')});
+  fly.addEventListener('click',e=>{const b=e.target.closest('[data-fk]');if(!b)return;const d=(fly._l||[]).find(x=>x.k===b.dataset.fk);if(d)go(d)});
+  document.addEventListener('click',e=>{if(!e.target.closest('#sideFly')&&!e.target.closest('#sideRail'))fly.classList.add('hide')});
+  setInterval(()=>{try{
+    const on=_vis2('app')&&!_vis2('v-home')&&innerWidth>=900;
+    document.body.classList.toggle('rail',on);
+    if(on){const s=(ISADM?'a':'u')+USER;if(s!==sig){sig=s;build()}}else fly.classList.add('hide')}catch(e){}},500)
+})();
 const _clickHome=k=>{const b=document.querySelector('#hmSecs [data-hm="'+k+'"]');if(b)b.click()};
 let _navOn=false;
 async function navRestore(){
