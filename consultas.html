@@ -539,6 +539,7 @@ html body #recList>.card.row .btn.sm{padding:5px 10px}
         <b>Fase 2 · Surtidor (2 toques, sin abrir la app):</b> <b>1)</b> en el Gestor da “Surtir todo” (o ajusta cantidades y bultos) y toca <b>Puente</b>: sale una tarjeta “Surtido cargado” y se cierra sola. <b>2)</b> Presiona <b>Completar surtido</b> en el Gestor y toca <b>Puente</b> otra vez: si el Gestor no dio error sale “Transferencia actualizada” (con <b>Deshacer</b> unos segundos); si dio error la tarjeta lo dice y no se guarda nada. No cambies cantidades después del primer toque.<br>
         Si el administrador también surte, usa el botón <b>🧭 Puente</b> de arriba para cambiar de rol.<br>
         <b>Recibo del túnel (nuevo):</b> en el sistema entra a <b>Recibos</b>, escribe el número de recibo en <b>Buscar</b> y toca <b>Puente</b>: se abre la app con el recibo, la orden de compra y el proveedor, y un recuadro para elegir o arrastrar el Excel <b>PRODUCTOS_RECIBO_n</b>. Sirve para cualquier usuario.<br>
+        <b>Túnel manual por pasos (nuevo):</b> <b>1)</b> en el Gestor abre la distribución (lista de <b>Productos</b>, ej. 7354) y toca <b>Puente</b>: la app prepara los productos y el número del túnel y queda esperando. <b>2)</b> Entra a cada producto (pantalla de tiendas <b>S #…</b>) y toca <b>Puente</b>: sus tiendas y cantidades se cargan y el producto se marca en verde. <b>3)</b> Con todos en verde, toca <b>🚇 Túnel manual → Completar</b>: se sube todo el túnel y, si algo ya estaba surtido en el Gestor, eliges a qué surtidor se le asigna (ellos lo chequean después en el surtido y despacho normal). Los tres pasos son <b>solo para administradores</b>. Los demás formatos del Puente siguen igual.<br>
         <b>Instalación:</b> <b>1)</b> Toca <i>Copiar código del puente</i>. <b>2)</b> En el Chrome guarda cualquier página como marcador ⭐ con el nombre <b>Puente</b>. <b>3)</b> Edita ese marcador, pega el código en la dirección (URL) y elige la carpeta <b>Barra de favoritos</b> (Ctrl+Shift+B la muestra). <b>4)</b> Con la transferencia abierta en el Gestor, haz clic en <b>Puente</b> (en la Pocket escribe <b>Puente</b> en la barra de direcciones y elige la ⭐). <b>Un solo Puente:</b> reconoce solo la pantalla donde estás — <i>Surtido</i> de una transferencia, <i>Transferencias por agregar</i> (compara con la app y avisa cuáles faltan) y <i>Liberación y reasignación</i> (con transferencias marcadas y un surtidor elegido = reasignar; sin marcar = revalidar), <i>Distribución del túnel manual</i> (administrador: la agrega como un recibo TM + número), <i>Surtido del producto</i> (pasa lo surtido por tienda con su transferencia al recibo o túnel que elijas) y <i>Producto - INV</i> (llena la etiqueta de almacenaje y guarda la imagen). Como cambió el código, copia el código del puente y actualiza el marcador una sola vez. La app usa la sesión iniciada en ese dispositivo.</div>
         <button class="btn sm" type="button" id="gbCopy" style="margin-top:8px">📋 Copiar código del puente</button><div class="msg" id="gbMsg"></div></details></div>
     <div id="pfCard" class="card hide"><h3 style="font-size:16px">Proformas (clientes)</h3><div class="msg" style="margin-bottom:8px">1) Sube el PDF de la proforma (Productos de Proforma #…): se leen el número, los productos, lo solicitado y lo despachado. También puedes usar la plantilla Excel (producto y cantidad). 2) Completa el número de proforma, el cliente y el surtidor. 3) Las piezas descuentan del saldo de Bodega del recibo donde está el producto y suman a la producción del surtidor. Si un código se excede, pasa a Diferencias para auditoría. Los productos sin recibo van al recibo PROFORMAS: quedan asignados, surtidos y despachados al 100% (como los pedidos automáticos) para generar las etiquetas, hasta que subas su recibo y los trasladen.</div><button class="btn sm" id="pfTpl" style="width:100%">⬇ Descargar plantilla (Excel)</button><div class="lbl" style="margin-top:10px">PDF de la proforma (o plantilla Excel)</div><input class="f" type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv"><div class="msg" id="pfMsg"></div></div>
@@ -2416,6 +2417,7 @@ function auTabs(){
    <button class="btn sm ${AUV==='mine'?'pri':''}" data-aut="mine">👤 Mis transferencias (${fmt(mineP().length)})</button>
    ${ISADM?`<button class="btn sm" data-aut="brm" title="El puente lee distinto según tu rol">🧭 Puente: ${brMode()==='sur'?'Surtidor':'Administrador'}</button>`:''}
    <button class="btn sm ${AUUP?'pri':''}" data-aut="up">⬆ Subir PDF</button>
+   <button class="btn sm" data-aut="tpn" title="Túnel manual en preparación: avance y Completar">🚇 Túnel manual</button>
    <button class="btn sm" data-aut="ref" title="Actualizar">⟳</button>
    <button class="btn sm" data-aut="bmcopy" title="Copia el código del Puente para pegarlo como marcador en el Chrome" style="margin-left:auto">🔗 Copiar Puente</button><button class="btn sm" data-aut="bmfx" title="Script con botón flotante automático para Firefox (Violentmonkey / Tampermonkey)">🦊 Botón flotante</button></div>`}
 
@@ -2799,6 +2801,14 @@ for(i=0;i<RW3.length;i++){c=RW3[i].cells;if(!c||c.length<6)continue;m=tx(c[H['re
 if(!RC.length){alert('Puente: no encontré recibos en esta lista. Escribe el número de recibo en Buscar y vuelve a tocar Puente');return}
 if(RC.length>3){alert('Puente: hay '+RC.length+' recibos en la lista. Escribe el número de recibo en Buscar para dejar solo ese y vuelve a tocar Puente');return}
 o={k:'rc',rows:RC,sil:1}}
+else if(d.getElementById('myTables')&&(function(){var hh=d.querySelectorAll('#myTables thead th'),sj='|',z;for(z=0;z<hh.length;z++)sj+=tx(hh[z]).toLowerCase()+'|';return sj.indexOf('|producto|')>-1&&sj.indexOf('|distribuir|')>-1&&sj.indexOf('|surtido|')>-1&&sj.indexOf('|diferencia|')>-1})()){
+t=d.getElementById('myTables');var TP=[],RW4=[],HR4=t.tHead&&t.tHead.rows[0]?t.tHead.rows[0].cells:t.rows[0].cells,did4;H={};for(i=0;i<HR4.length;i++)H[tx(HR4[i]).toLowerCase()]=i;
+try{if(window.jQuery&&jQuery.fn.dataTable&&jQuery.fn.dataTable.isDataTable(t)){RW4=jQuery(t).DataTable().rows().nodes().toArray()}}catch(e){RW4=[]}
+if(!RW4.length)RW4=[].slice.call(t.tBodies[0]?t.tBodies[0].rows:[]);
+for(i=0;i<RW4.length;i++){c=RW4[i].cells;if(!c||c.length<7)continue;m=tx(c[H['producto']]);if(!/^\d{5,9}$/.test(m))continue;TP.push({p:m,r:tx(c[H['estilo']]),d:tx(c[H['descripción']]||c[H['descripcion']]),b:tx(c[H['codigo barras']]),u:tx(c[H['u x bulto']]),dis:tx(c[H['distribuir']]),su:tx(c[H['surtido']]),df:tx(c[H['diferencia']]),ub:tx(c[H['ubicacion']]||c[H['ubicación']])})}
+did4=(d.querySelector('input[name=distributionId]')||{}).value||((d.body.innerText.match(/Distribuci[oó]n\s*#\s*(\d+)/i)||[])[1])||((location.search.match(/distributionId=(\d+)/i)||[])[1])||'';
+if(!TP.length){alert('Puente: no encontré productos en esta distribución');return}
+o={k:'tp',id:did4,cr:(d.body.innerText.match(/CREADOR\.?\s*([\w.\-]+)/i)||[])[1]||'',rows:TP}}
 else if(d.getElementById('myTables')&&/Proforma/i.test(tx(d.getElementById('myTables')))&&/Cliente/i.test(tx(d.getElementById('myTables')))){
 t=d.getElementById('myTables');var PR=[],RW2=[],pf1,pr1,rc1,rf1,an1,hi;
 try{if(window.jQuery&&jQuery.fn.dataTable&&jQuery.fn.dataTable.isDataTable(t)){RW2=jQuery(t).DataTable().rows().nodes().toArray()}}catch(e){RW2=[]}
@@ -2821,7 +2831,7 @@ I2.onerror=function(){send(o)};I2.src=im.currentSrc||im.src;return}}
 send(o)}catch(e){alert('Puente: '+e.message)}}
 /* Marcador CORTO: cabe en el Chrome del celular (Pocket). Carga puente.js (mismo folder que esta app) y lo ejecuta. */
 function gestorBM(){const app=location.origin+location.pathname,base=app.replace(/[^\/]*$/,'');
-  return 'javascript:(function(){window.__PUENTE_U='+JSON.stringify(app)+';var h=[].slice.call(document.querySelectorAll("#myTables thead th")).map(function(x){return x.textContent.replace(/\\s+/g," ").trim().toLowerCase()}).join("|"),f=h.indexOf("recibo|oc|")>-1&&h.indexOf("proveedor")>-1?"puente-recibos.js":"puente.js",s=document.createElement("script");s.src='+JSON.stringify(base)+'+f+"?t="+Date.now();s.onerror=function(){alert("Puente: no pude cargar "+f)};(document.head||document.documentElement).appendChild(s)})()'}
+  return 'javascript:(function(){window.__PUENTE_U='+JSON.stringify(app)+';var h=[].slice.call(document.querySelectorAll("#myTables thead th")).map(function(x){return x.textContent.replace(/\\s+/g," ").trim().toLowerCase()}).join("|"),f=h.indexOf("recibo|oc|")>-1&&h.indexOf("proveedor")>-1?"puente-recibos.js":h.indexOf("distribuir|surtido|diferencia")>-1?"puente-tunel.js":"puente.js",s=document.createElement("script");s.src='+JSON.stringify(base)+'+f+"?t="+Date.now();s.onerror=function(){alert("Puente: no pude cargar "+f)};(document.head||document.documentElement).appendChild(s)})()'}
 /* Versión completa (solo para computadora; en el celular se corta) */
 function gestorBMFull(){return 'javascript:('+BMCODE.toString().replace(/\s*\n\s*/g,' ')+')('+JSON.stringify(location.origin+location.pathname)+')'}
 function gestorToA(o){
@@ -3240,11 +3250,143 @@ document.addEventListener('click',e=>{
   const f=e.target.closest('[data-rvf]');if(f){AURV=f.dataset.rvf;auPaint();return}
   const o=e.target.closest('[data-rvopen]');if(o){AUCUR=o.dataset.rvopen;AUV='adm';auPaint();window.scrollTo(0,0);return}
   const b=e.target.closest('[data-rvas]');if(b)auRevAs(b.dataset.rvas)});
+/* ---------- Túnel manual por pasos: 1) lista de productos de la distribución → 2) tiendas de cada producto (verde) → 3) Completar ---------- */
+const TPB='meta_v1/consultas_tmprep';
+const tpNum=v=>Math.max(0,Math.round(numv(v)));
+async function tpGet(did){try{return (await get(R(db,TPB+'/'+did))).val()||null}catch(e){return null}}
+async function tpAll(){try{return (await get(R(db,TPB))).val()||{}}catch(e){return {}}}
+const tpItems=pr=>Object.values((pr&&pr.items)||{}).sort((a,b)=>(a.n||0)-(b.n||0));
+const tpSum=it=>Object.values(it.st||{}).reduce((a,c)=>a+(+c.di||0),0);
+async function tpFase1(o){
+  if(!ISADM){puCard({ic:'er',title:'Solo administradores',sub:'Subir un túnel manual por el Puente lo hace el administrador.',btns:puOk});return}
+  puCard({ic:'sp',title:'Procesando…',sub:'Leyendo la distribución del túnel manual'});
+  try{
+    try{await loadUploaded()}catch(e){}
+    const did=String(o.id||'').replace(/\D/g,'');
+    if(!did){puCard({ic:'er',title:'No leí el número de distribución',sub:'Abre la lista de Productos de la distribución y vuelve a tocar Puente.',btns:puOk});return}
+    const seen=new Set(),rows=[];
+    for(const r of (o.rows||[])){const p=String(r.p||'').replace(/\D/g,'');if(!/^\d{5,9}$/.test(p)||seen.has(p))continue;seen.add(p);
+      rows.push({p,r:strv(r.r),d:strv(r.d),b:String(r.b||'').replace(/\D/g,''),u:tpNum(r.u),dis:tpNum(r.dis),su:tpNum(r.su),ub:strv(r.ub)})}
+    if(!rows.length){puCard({ic:'er',title:'No encontré productos',sub:'Abre la lista de Productos de la distribución y vuelve a tocar Puente.',btns:puOk});return}
+    const go=async()=>{
+      puCard({ic:'sp',title:'Guardando…',sub:'Preparando el túnel manual '+did});
+      try{
+        const old=await tpGet(did),items={};
+        rows.forEach((r,i)=>{const o0=old&&old.items&&old.items['p'+r.p],keep=!!(o0&&o0.ok&&o0.dis===r.dis);
+          items['p'+r.p]={n:i+1,p:r.p,ref:r.r,d:r.d,bar:r.b,pb:r.u,dis:r.dis,su:r.su,ub:r.ub,ok:keep?1:0,...(keep?{st:o0.st||{},ts:o0.ts||0,u:o0.u||'',lost:o0.lost||0}:{})}});
+        await set(R(db,TPB+'/'+did),{did,by:USER,n:NAME,ts:Date.now(),cr:strv(o.cr),items});
+        const its=Object.values(items),nOk=its.filter(x=>x.ok).length;
+        puCard({ic:'ok',title:'Túnel manual '+did+' preparado',sub:'Ahora entra a cada producto en el Gestor y toca Puente: cada uno se marca en verde.',
+          rows:[['Distribución','#'+did],['Productos',fmt(its.length)],['Piezas a distribuir',fmt(its.reduce((a,x)=>a+x.dis,0))],['Cargados',nOk+' de '+its.length]],
+          btns:[{t:'OK',fn:puBack},{t:'Ver avance',sec:1,fn:()=>tpPanel(did)}]})}
+      catch(e){puCard({ic:'er',title:'No se pudo preparar',sub:String((e&&(e.code||e.message))||e),btns:puOk})}};
+    if(RECS['TM'+did]){puCard({ic:'wn',title:'El túnel '+did+' ya está en la app',sub:'Si sigues, se prepara de nuevo y al completar se actualiza. El surtido ya registrado se conserva.',btns:[{t:'Preparar de nuevo',fn:go},{t:'Cancelar',sec:1,fn:puBack}]});return}
+    await go()}
+  catch(e){puCard({ic:'er',title:'No se pudo leer la distribución',sub:String((e&&(e.code||e.message))||e),btns:puOk})}}
+async function tpTsRuta(o){
+  const did=String(o.dist||'').replace(/\D/g,'');let pr=null;
+  if(did&&ISADM)pr=await tpGet(did);   // solo el administrador carga el túnel; los demás siguen con el Surtido del producto de siempre
+  if(pr&&tpItems(pr).length)return tpStage(o,did,pr);
+  if(!gestorUserOk(o))return;
+  setTimeout(()=>brNew(o).catch(e=>toast('Error: '+(e.message||e))),400)}
+async function tpStage(o,did,pr){
+  puCard({ic:'sp',title:'Procesando…',sub:'Leyendo las tiendas del producto'});
+  try{
+    const p=String(o.p||'').replace(/\D/g,''),key='p'+p,it=pr.items&&pr.items[key];
+    const cards=(o.c||[]).map(c=>({t:'S'+parseInt(c.t,10),di:tpNum(c.di),su:tpNum(c.su),tr:String(c.tr||'').replace(/\D/g,'')}));
+    if(!/^\d{5,9}$/.test(p)||!cards.length){puCard({ic:'er',title:'No leí el producto ni las tiendas',sub:'Abre la pantalla de tiendas del producto (S #…) y vuelve a tocar Puente.',btns:puOk});return}
+    if(!it){puCard({ic:'wn',title:'Producto fuera del túnel '+did,sub:'El producto '+p+' no estaba en la lista de la distribución preparada.',
+      btns:[{t:'OK',fn:puBack},{t:'Surtirlo de todos modos',sec:1,fn:()=>{puHide();if(gestorUserOk(o))brNew(o).catch(e=>toast('Error: '+(e.message||e)))}}]});return}
+    const st={};let lost=0;
+    for(const c of cards){if(BASE_ST.includes(c.t)){const w=st[c.t]||{di:0,su:0,tr:''};st[c.t]={di:w.di+c.di,su:w.su+c.su,tr:c.tr||w.tr||''}}else lost+=c.di}
+    const sum=Object.values(st).reduce((a,c)=>a+c.di,0);
+    const save=async()=>{
+      try{
+        await update(R(db,TPB+'/'+did+'/items/'+key),{st,ok:1,ts:Date.now(),u:USER,lost});
+        pr.items[key]={...it,st,ok:1};
+        const its=tpItems(pr),nOk=its.filter(x=>x.ok).length,all=nOk===its.length;
+        puCard({ic:'ok',title:'Producto '+p+' cargado ✓',sub:all?'¡Ya están todos! Toca Completar para subir el túnel manual.':'Faltan '+(its.length-nOk)+' producto(s): entra a cada uno y toca Puente.',
+          rows:[['Distribución','#'+did],['Tiendas',fmt(Object.keys(st).length)],['Piezas',fmt(sum)],['Avance',nOk+' de '+its.length]],
+          btns:all?[{t:'Completar',fn:()=>tpPanel(did)},{t:'OK',sec:1,fn:puBack}]:[{t:'OK',fn:puBack},{t:'Ver avance',sec:1,fn:()=>tpPanel(did)}],auto:all?0:3500})}
+      catch(e){puCard({ic:'er',title:'No se pudo guardar',sub:String((e&&(e.code||e.message))||e),btns:puOk})}};
+    if(sum!==it.dis||lost){puCard({ic:'wn',title:'No cuadra con la distribución',sub:'Las tiendas suman '+fmt(sum)+' y el producto dice Distribuir '+fmt(it.dis)+(lost?' ('+fmt(lost)+' pzas de columnas que no son tienda de la app no se cargan)':'')+'.',
+      rows:[['Producto',p],['Tiendas',fmt(sum)],['Distribuir',fmt(it.dis)]],btns:[{t:'Cargar así',fn:save},{t:'Cancelar',sec:1,fn:puBack}]});return}
+    await save()}
+  catch(e){puCard({ic:'er',title:'No se pudo leer el producto',sub:String((e&&(e.code||e.message))||e),btns:puOk})}}
+async function tpPanel(did){
+  puHide();
+  let ov=$('tpOv');if(!ov){ov=document.createElement('div');ov.id='tpOv';ov.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(20,30,32,.66);display:flex;align-items:center;justify-content:center;padding:14px';document.body.appendChild(ov)}
+  const box=h=>{ov.innerHTML='<div style="width:min(96vw,520px);max-height:90vh;overflow:auto;background:#fff;color:#2b3a3d;border-radius:14px;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.4);font-family:inherit">'+h+'</div>'};
+  box('<div style="font-size:16px">Cargando…</div>');
+  const all=await tpAll(),ids=Object.keys(all);
+  const close=()=>{ov.remove()};
+  if(!ids.length){box('<div style="font-size:19px;font-weight:700;margin-bottom:8px">🚇 Túnel manual</div><div style="margin-bottom:14px">No hay túneles manuales en preparación. En el Gestor abre la lista de Productos de la distribución y toca Puente.</div><button id="tpX" class="btn" style="width:100%">Cerrar</button>');$('tpX').onclick=close;return}
+  if(!did||!all[did]){
+    if(ids.length===1)did=ids[0];
+    else{box('<div style="font-size:19px;font-weight:700;margin-bottom:10px">🚇 Túneles en preparación</div>'+ids.map(i=>{const its=tpItems(all[i]);return '<button class="btn" data-tpo="'+esc(i)+'" style="width:100%;margin-bottom:8px;text-align:left">Distribución #'+esc(i)+' · '+its.filter(x=>x.ok).length+' de '+its.length+' productos</button>'}).join('')+'<button id="tpX" class="btn" style="width:100%;margin-top:6px">Cerrar</button>');
+      ov.querySelectorAll('[data-tpo]').forEach(b=>b.onclick=()=>tpPanel(b.dataset.tpo));$('tpX').onclick=close;return}}
+  const pr=all[did],its=tpItems(pr),nOk=its.filter(x=>x.ok).length,full=its.length>0&&nOk===its.length;
+  box('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div style="font-size:19px;font-weight:700">🚇 Túnel manual #'+esc(did)+'</div><button id="tpRf" class="btn sm" title="Actualizar">⟳</button></div>'
+   +'<div style="color:#667;font-size:13px;margin-bottom:10px">'+nOk+' de '+its.length+' productos cargados · '+fmt(its.reduce((a,x)=>a+(x.dis||0),0))+' pzas</div>'
+   +its.map(x=>'<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border-radius:10px;background:'+(x.ok?'#d6f5d6':'#f1f3f4')+'"><div style="font-size:18px">'+(x.ok?'✅':'⏳')+'</div><div style="flex:1;min-width:0"><b>'+esc(x.p)+'</b> <span style="color:#667;font-size:13px">'+esc(x.ref||'')+'</span><div style="font-size:12.5px;color:#667;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(x.d||'')+'</div></div><div style="text-align:right;font-size:13px"><b>'+fmt(x.ok?tpSum(x):(x.dis||0))+'</b><div style="color:#667">'+(x.ok?Object.keys(x.st||{}).length+' tiendas':'pendiente')+'</div></div></div>').join('')
+   +'<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button id="tpOk" class="btn pri" style="flex:2;min-width:150px" '+(full&&ISADM?'':'disabled')+'>'+(full?(ISADM?'Completar y subir túnel':'Solo el administrador completa'):'Faltan '+(its.length-nOk)+' producto(s)')+'</button><button id="tpDel" class="btn" style="flex:1" '+(ISADM?'':'disabled')+'>Cancelar túnel</button><button id="tpX" class="btn" style="flex:1">Cerrar</button></div>');
+  $('tpX').onclick=close;$('tpRf').onclick=()=>tpPanel(did);
+  $('tpOk').onclick=()=>tpComplete(did);
+  $('tpDel').onclick=async()=>{if(!confirm('¿Cancelar la preparación del túnel manual '+did+'? Se borra lo cargado hasta ahora (no toca lo ya subido).'))return;try{await remove(R(db,TPB+'/'+did));toast('Preparación del túnel '+did+' cancelada')}catch(e){toast('Error: '+(e.code||e.message))}tpPanel('')}}
+async function tpComplete(did){
+  if(!ISADM){toast('Solo el administrador puede completar el túnel manual');return}
+  try{await loadUploaded()}catch(e){}
+  const pr=await tpGet(did);if(!pr){toast('No encontré la preparación del túnel '+did);return}
+  const its=tpItems(pr);if(!its.length||its.some(x=>!x.ok)){toast('Faltan productos por cargar');tpPanel(did);return}
+  const id='TM'+did,items=[];let lost=0,surt=0;
+  for(const x of its){
+    const s={};BASE_ST.forEach(t=>s[t]=0);
+    for(const [t,c] of Object.entries(x.st||{})){if(BASE_ST.includes(t)){s[t]+=tpNum(c.di);surt+=Math.min(tpNum(c.su),tpNum(c.di))}}
+    lost+=x.lost||0;
+    const dtSum=BASE_ST.filter(t=>t!=='CRISTAL').reduce((a,t)=>a+s[t],0),cr=s.CRISTAL,rec=Math.max(tpNum(x.dis),dtSum+cr),sal=Math.max(0,rec-dtSum),sc=Math.max(0,sal-cr);s.BODEGA=sc;
+    items.push({n:items.length+1,ref:strv(x.ref),p:String(x.p),d:strv(x.d),pb:x.pb||1,pr:0,rec,sal,dt:dtSum,upc:strv(x.bar),cr,sc,dep:'',div:'',lin:'',sub:'',s})}
+  const ex=!!RECS[id],pz=items.reduce((a,x)=>a+x.dt+x.cr,0);
+  const resumen=`${ex?'Se ACTUALIZARÁ':'Se subirá'} el túnel manual ${did}: ${items.length} productos · ${fmt(pz)} pzas para tiendas.${lost?`\n⚠ ${fmt(lost)} pzas de columnas que no son tienda de la app no se cargaron.`:''}${ex?'\nEl surtido ya registrado se conserva.':''}`;
+  const run=async sur=>{
+    const fecha=today(),now=Date.now();
+    try{
+      await set(R(db,'meta_v1/consultas_recs/'+id),{items,by:USER,ts:now,file:'Túnel manual '+did,fecha,tm:1,cr:strv(pr.cr)});
+      RECS[id]={items,up:true};
+      if(!ex){await set(R(db,'meta_v1/consultas_fechas/'+id),fecha);FECHAS[id]=fecha;try{await remove(R(db,'meta_v1/consultas_prog/'+id));await remove(R(db,'meta_v1/consultas_comp/'+id));delete COMP[id]}catch(e2){}}
+      else{try{await remove(R(db,'meta_v1/consultas_prog/'+id))}catch(e2){}}
+      let n=0,pzs=0;
+      if(sur){   // lo que ya estaba surtido en el Gestor queda a nombre del surtidor elegido; ellos lo chequean en el surtido y despacho normal
+        const base='meta_v1/consultas/'+id;let lg={};try{lg=(await get(R(db,base+'/log'))).val()||{}}catch(e){}
+        const done={};Object.values(lg).forEach(e=>{const k=e.p+'|'+e.t;done[k]=(done[k]||0)+(e.q||0)});
+        const ts=Date.now(),d=ymd(ts);
+        for(const x of its){const it2=items.find(y=>y.p===String(x.p));
+          for(const [t,c] of Object.entries(x.st||{})){if(!BASE_ST.includes(t))continue;
+            const w=it2.s[t]||0,pend=Math.max(0,w-(done[x.p+'|'+t]||0)),q=Math.min(tpNum(c.su),pend);if(q<=0)continue;
+            const tr=c.tr&&c.tr!=='0'?c.tr:'';
+            await push(R(db,base+'/log'),{p:String(x.p),r:strv(x.ref),t,q,tr,u:sur.u,n:sur.n,ts,d,br:1,ua:USER});
+            if(tr)await set(R(db,base+'/trf/'+t),{tr,u:sur.u,n:sur.n,ts});
+            n++;pzs+=q}}
+        try{await remove(R(db,'meta_v1/consultas_prog/'+id))}catch(e2){}}
+      try{await remove(R(db,TPB+'/'+did))}catch(e2){}
+      const ov=$('tpOv');if(ov)ov.remove();
+      toast(`✅ Túnel manual ${did} ${ex?'actualizado':'subido'}: ${items.length} productos${n?` · ${fmt(pzs)} pzas surtidas asignadas a ${sur.n}`:''}`);
+      brOpenRec(id,'')}
+    catch(err){toast('Error: '+(err.code||err.message));return false}};
+  if(surt>0){
+    await auLoadDir();
+    const ov=$('tpOv');if(ov)ov.remove();
+    ask('Completar túnel manual '+did,[{k:'sur',label:`Ya hay ${fmt(surt)} pzas surtidas en el Gestor. ¿A quién se le asigna esa producción? Ellos la chequean después en el surtido y despacho normal. (${items.length} productos · ${fmt(pz)} pzas)`,type:'select',value:'',opts:[['','Elige el surtidor…'],['-','No cargar lo surtido (que lo surtan ellos)'],...UDIR.map(x=>[x.u,x.n])]}],'Completar',async v=>{
+      if(!v.sur){toast('Elige el surtidor o «No cargar lo surtido»');return false}
+      return await run(v.sur==='-'?null:UDIR.find(x=>x.u===v.sur))});return}
+  if(!confirm(resumen+'\n¿Continuar?'))return;
+  await run(null)}
 function gestorHash(){
   const m=location.hash.match(/^#gestor=([\w\-=]+)$/);if(!m)return;let o;   // el base64 puede terminar en = (relleno)
   try{o=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))))}catch(e){toast('No pude leer los datos del Gestor');return}
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
-  if(o&&o.k==='rc'){puRecibo(o);return}   // Recibo del túnel: queda en la bandeja esperando el Excel (no depende del usuario del Gestor)
+  if(o&&o.k==='rc'){puRecibo(o);return}
+  if(o&&o.k==='tp'){tpFase1(o);return}   // Túnel manual por pasos: lista de productos de la distribución
+  if(o&&o.k==='ts'&&o.dist){tpTsRuta(o);return}   // Tiendas del producto: si hay un túnel en preparación, se carga ahí; si no, sigue el flujo de siempre   // Recibo del túnel: queda en la bandeja esperando el Excel (no depende del usuario del Gestor)
   if(o&&(o.sil||o.k==='fin')){puSilent(o);return}   // Puente silencioso: solo la tarjeta "Guardado", sin abrir la app
   if(o&&!gestorUserOk(o))return;
   if(o&&(o.k==='tm'||o.k==='ts'||o.k==='pi'||o.k==='pf')){setTimeout(()=>brNew(o).catch(e=>toast('Error: '+(e.message||e))),400);return}
@@ -3264,9 +3406,9 @@ function puenteUserJs(){const app=location.origin+location.pathname,js=app.repla
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
-(function(){if(window.top!==window)return;var A=${JSON.stringify(app)},J=${JSON.stringify(js)},JR=${JSON.stringify(js.replace(/puente\.js$/,'puente-recibos.js'))};
+(function(){if(window.top!==window)return;var A=${JSON.stringify(app)},J=${JSON.stringify(js)},JR=${JSON.stringify(js.replace(/puente\.js$/,'puente-recibos.js'))},JT=${JSON.stringify(js.replace(/puente\.js$/,'puente-tunel.js'))};
 function esG(){if(document.querySelector('[id^="MainContent_"],#DisTablas,#myTables'))return 1;var h=document.querySelector('.panel-heading h2');return !!(h&&/^S\\s*#\\d+\\s*-\\s*\\d{5,9}/.test(h.textContent.trim()))}
-function go(){if(window.__puFab||!esG())return;window.__PUENTE_U=A;window.__PUENTE_FAB_ONLY=1;var hh=[].slice.call(document.querySelectorAll('#myTables thead th')).map(function(x){return x.textContent.toLowerCase().replace(/[^a-z]/g,'')}).join('|'),s=document.createElement('script');s.src=((hh.indexOf('recibo|oc|')>-1&&hh.indexOf('proveedor')>-1)?JR:J)+'?t='+Date.now();(document.head||document.documentElement).appendChild(s)}
+function go(){if(window.__puFab||!esG())return;window.__PUENTE_U=A;window.__PUENTE_FAB_ONLY=1;var hh=[].slice.call(document.querySelectorAll('#myTables thead th')).map(function(x){return x.textContent.toLowerCase().replace(/[^a-z]/g,'')}).join('|'),s=document.createElement('script');s.src=((hh.indexOf('recibo|oc|')>-1&&hh.indexOf('proveedor')>-1)?JR:(hh.indexOf('distribuir|surtido|diferencia')>-1?JT:J))+'?t='+Date.now();(document.head||document.documentElement).appendChild(s)}
 go();setTimeout(go,1500);setTimeout(go,4000)})();`}
 async function copyPuenteFx(){
   const c=puenteUserJs();let ok=false;
@@ -3438,7 +3580,7 @@ box.addEventListener('click',async e=>{
     else if(k==='up'){AUUP=!AUUP;auPaint()}
     else if(k==='brm'){const n=brMode()==='sur'?'asg':'sur';try{localStorage.setItem('conBrMode',n)}catch(x){}toast(n==='sur'?'🧭 Puente como SURTIDOR: lee lo despachado (Desp.) y te lo asigna a ti':'🧭 Puente como ADMINISTRADOR: lee Solicitado y Reservado y lo deja por asignar');auPaint()}
     else if(k==='ref'){auHome()}
-    else if(k==='bmcopy'){copyPuente()}else if(k==='bmfx'){copyPuenteFx()}
+    else if(k==='tpn'){tpPanel('')}else if(k==='bmcopy'){copyPuente()}else if(k==='bmfx'){copyPuenteFx()}
     else if(k==='don'){AUDON=!AUDON;auPaint()}
     else if(k==='back'){AUCUR='';AUOP='';auPaint();window.scrollTo(0,0)}
     return}
