@@ -6,7 +6,6 @@
 <title>Westland — Control de Marcaciones</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
@@ -683,7 +682,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
                 💡 Si adjuntaste un documento arriba, usa <strong>📎 Enviar con adjunto</strong> para que Gmail lo incluya. Si no hay adjunto, usa <strong>✅ Enviar directo</strong>.
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button class="btn bp bsm" id="btn-confirmar-envio-banco" style="width:auto">✅ Enviar directo (EmailJS)</button>
+                <button class="btn bp bsm" id="btn-confirmar-envio-banco" style="width:auto">✅ Enviar directo</button>
                 <button class="btn bg bsm" id="btn-enviar-banco-mailto" style="width:auto">📎 Enviar con adjunto (Gmail)</button>
               </div>
             </div>
@@ -927,12 +926,10 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
           </div></div>
 
           
-          <div class="asec"><div class="ashdr" data-ac="ac-em"><span>✉ Correo automático (EmailJS)</span><span class="ach">▾</span></div>
+          <div class="asec"><div class="ashdr" data-ac="ac-em"><span>✉ Correo automático (Power Automate)</span><span class="ach">▾</span></div>
           <div class="asbdy" id="ac-em">
-            <div style="font-size:12px;color:var(--mt);margin-bottom:10px">Plan gratuito: 200 correos/mes. <a href="https://www.emailjs.com" target="_blank" style="color:var(--ac)">emailjs.com</a></div>
-            <div class="fg"><label>Service ID</label><input class="fc" id="ejs-sid"></div>
-            <div class="fg"><label>Template ID</label><input class="fc" id="ejs-tid"></div>
-            <div class="fg"><label>Public Key</label><input class="fc" id="ejs-key"></div>
+            <div style="font-size:12px;color:var(--mt);margin-bottom:10px">Todos los correos de la app salen por un flujo de Power Automate, enviados desde <strong>notificacioneswestland@outlook.com</strong>.</div>
+            <div class="fg"><label>URL del flujo (HTTP POST URL)</label><input class="fc" id="ejs-url" placeholder="https://prod-xx.westus.logic.azure.com:443/workflows/…" autocomplete="off"></div>
             <div class="fg"><label>Para (coma para varios)</label><input class="fc" id="em-para" placeholder="jefe@westland.com"></div>
             <div class="fg"><label>CC</label><input class="fc" id="em-cc"></div>
             <div class="fg"><label>Correo de tráfico (CC automático en "Consolidado completado")</label><input class="fc" id="em-cc-trafico" placeholder="trafico@westland.com (coma para varios)"></div>
@@ -976,17 +973,17 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
               <button class="btn bg bsm" id="btn-test-email">📧 Enviar prueba (fechas arriba)</button>
             </div>
             <div id="auto-status" style="margin-top:8px;font-size:12px;color:var(--mt)"></div>
-            <div style="margin-top:10px;background:rgba(0,201,167,.07);border-radius:8px;padding:10px;border:1px solid rgba(0,201,167,.15);font-size:12px;color:var(--mt)">
-              <strong style="color:var(--ac)">✅ Cómo configurar para que el correo llegue con la tabla (3 pasos):</strong><br><br>
-              <strong>1)</strong> emailjs.com → <strong>Add Service</strong> → conecta Gmail o Microsoft 365 → copia el <strong>Service ID</strong><br>
-              <strong>2)</strong> <strong>Email Templates → Create New Template</strong> → En el template:<br>
-              &nbsp;&nbsp;• <strong>Subject:</strong> <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">{{subject}}</code><br>
-              &nbsp;&nbsp;• <strong>Content (Body):</strong> Selecciona modo <strong>HTML</strong> y escribe solo:<br>
-              &nbsp;&nbsp;&nbsp;&nbsp;<code style="background:var(--sf2);padding:3px 7px;border-radius:4px;font-size:13px;color:#fff;display:inline-block;margin:4px 0">{{{html_content}}}</code><br>
-              &nbsp;&nbsp;• <strong>To Email:</strong> <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">{{to_email}}</code><br>
-              &nbsp;&nbsp;Guarda y copia el <strong>Template ID</strong><br>
-              <strong>3)</strong> emailjs.com → <strong>Account → General</strong> → copia la <strong>Public Key</strong><br><br>
-              <strong style="color:var(--wn)">⚠️ Importante:</strong> El campo Body/Content DEBE estar en modo HTML (no texto). Si solo ves texto plano, busca el botón <strong>"Source Code"</strong> o <strong>"&lt;/&gt;"</strong> en el editor del template.
+            <div style="margin-top:10px;background:rgba(0,201,167,.07);border-radius:8px;padding:10px;border:1px solid rgba(0,201,167,.15);font-size:12px;color:var(--mt);line-height:1.6">
+              <strong style="color:var(--ac)">✅ Cómo funciona el flujo de Power Automate (5 acciones):</strong><br>
+              <strong>1)</strong> Desencadenador <strong>"Cuando se recibe una solicitud HTTP"</strong> (quién puede activarlo: <em>Cualquiera</em>). Déjalo sin esquema. Al guardar, copia la <strong>URL HTTP POST</strong> y pégala arriba.<br>
+              <strong>2)</strong> Acción <strong>Redactar</strong> (nómbrala <code>Datos</code>) con la expresión: <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">json(string(triggerBody()))</code><br>
+              <strong>3)</strong> Acción <strong>Enviar un correo electrónico (V2)</strong> con el conector <strong>Outlook.com</strong> conectado a notificacioneswestland@outlook.com:<br>
+              &nbsp;&nbsp;• <strong>Para:</strong> <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">outputs('Datos')?['to']</code><br>
+              &nbsp;&nbsp;• <strong>Asunto:</strong> <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">outputs('Datos')?['subject']</code><br>
+              &nbsp;&nbsp;• <strong>Cuerpo:</strong> <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">outputs('Datos')?['html']</code> (y activa <strong>Es HTML</strong>)<br>
+              &nbsp;&nbsp;• En <strong>Opciones avanzadas</strong>: <strong>CC</strong> = <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">outputs('Datos')?['cc']</code> · <strong>Responder a</strong> = <code style="background:var(--sf2);padding:1px 4px;border-radius:3px">outputs('Datos')?['replyTo']</code><br>
+              <strong>4)</strong> Acción <strong>Respuesta</strong>: código <strong>200</strong>, encabezado <code>Access-Control-Allow-Origin</code> = <code>*</code>, cuerpo <code>{"ok":true}</code> (sin esto el navegador no puede confirmar que se envió).<br>
+              <strong style="color:var(--wn)">⚠️ Importante:</strong> el flujo debe estar <strong>activado</strong>. Usa "Enviar prueba" para verificar.
             </div>
             <div style="margin-top:8px;background:rgba(0,40,55,.5);border-radius:8px;padding:9px;border:1px solid var(--bd);font-size:12px;color:var(--mt)">
               <strong>🔗 Para Power Automate (Office 365):</strong><br>
@@ -999,7 +996,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
           <!-- BANDEJA DE DATOS BANCARIOS -->
           <div class="asec"><div class="ashdr" data-ac="ac-bandeja-banco"><span>🏦 Bandeja de datos bancarios</span><span class="ach">▾</span></div>
           <div class="asbdy" id="ac-bandeja-banco">
-            <div style="font-size:12px;color:var(--mt);margin-bottom:10px">Colaboradores que han enviado sus datos bancarios. Selecciona uno o varios y envía a nómina por EmailJS.</div>
+            <div style="font-size:12px;color:var(--mt);margin-bottom:10px">Colaboradores que han enviado sus datos bancarios. Selecciona uno o varios y envía a nómina por correo.</div>
             <div id="bandeja-banco-lista" style="margin-bottom:10px">
               <div style="color:var(--mt);font-size:13px">Cargando...</div>
             </div>
@@ -2533,6 +2530,31 @@ function notasDetalleColabHtml(marks){
 const hav=(a,b,c,d)=>{const Rv=6371000,p=(c-a)*Math.PI/180,q=(d-b)*Math.PI/180,x=Math.sin(p/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(q/2)**2;return Rv*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));};
 const getSaludo=()=>{const h=new Date().getHours();return h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches';};
 const getEJSCfg=()=>{try{return JSON.parse(localStorage.getItem('wl_ejs')||'{}');}catch(e){return{};}};
+// ── CORREO: Power Automate (reemplaza a EmailJS) ───────────────────────────────────────────────
+// Todos los correos de la app salen por UN flujo de Power Automate ("Cuando se recibe una solicitud HTTP") que envía
+// desde la cuenta MAIL_REMITENTE. La URL del flujo se guarda en meta_v1/email_cfg/flowUrl (Panel Administrativo → Correo automático).
+// Se manda text/plain (en vez de application/json) a propósito: así el navegador no hace la consulta previa CORS (OPTIONS),
+// que Power Automate no contesta. El flujo debe terminar con una acción "Respuesta" con el encabezado Access-Control-Allow-Origin: *
+// Cuerpo enviado (JSON): {to,cc,subject,html,from,fromName,replyTo,periodo,timestamp}
+const MAIL_REMITENTE='notificacioneswestland@outlook.com';
+const mailListo=c=>!!(c&&c.flowUrl);
+const mailLista=s=>String(s||'').split(/[,;\s]+/).filter(Boolean).join(';'); // Outlook separa destinatarios con ;
+async function cfgCorreo(){
+  let c=getEJSCfg();
+  if(mailListo(c))return c;
+  try{const s=await get(R(db,EMCFG));if(s.exists()){c=s.val()||{};try{localStorage.setItem('wl_ejs',JSON.stringify(c));}catch(e){}}}catch(e){}
+  return c||{};
+}
+async function enviarCorreo(cfg,m){
+  if(!mailListo(cfg)){const e=new Error('Falta la URL del flujo de Power Automate (Panel Administrativo → Correo automático)');e.text=e.message;throw e;}
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es')};
+  if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
+  let resp;
+  try{resp=await fetch(cfg.flowUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)});}
+  catch(err){const e=new Error('No se recibió confirmación del flujo. Revisa la URL y que el flujo termine con la acción "Respuesta" (Access-Control-Allow-Origin: *)');e.text=e.message;throw e;}
+  if(!resp.ok){let t='';try{t=(await resp.text()).slice(0,200);}catch(_){}const e=new Error('El flujo respondió '+resp.status+(t?': '+t:''));e.text=e.message;throw e;}
+  return true;
+}
 
 // TOAST
 let tTO=null;
@@ -4005,7 +4027,7 @@ function renderDomingoResumen(){
   c.innerHTML=`<div style="font-size:11.5px;color:var(--mt);margin-bottom:6px">Quién trabaja el domingo ${fmtFechaCorta(f)} (semana seleccionada arriba):</div>${filas||'<div style="font-size:12px;color:var(--mt)">Sin turnos.</div>'}`;
   c.querySelectorAll('.tdom-edit').forEach(b=>b.addEventListener('click',()=>{_turnoDiaSel[b.dataset.id]='domingo';_turnoTabSel=b.dataset.id;renderTurnoTabs(ordenarIdsTurnos(_turnosCache));renderTurnoPills(b.dataset.id);renderTurnoDiaBody(b.dataset.id);}));
 }
-// ── REPORTE DE TODOS LOS COLABORADORES (semana seleccionada) → correo (EmailJS) / WhatsApp ──
+// ── REPORTE DE TODOS LOS COLABORADORES (semana seleccionada) → correo (Power Automate) / WhatsApp ──
 const TALL='__TODOS__';
 const TALL_MAIL_KEY='turnos_reporte_email',TALL_FROM_KEY='turnos_reporte_remitente';
 const TALL_FROM_DEF='trafico@outlook.com',TALL_TO_DEF='alvarado@sac.com.pa';
@@ -4182,18 +4204,16 @@ async function enviarReporteTurnosCorreo(){
   const dest=(el('tall-email').value||'').trim(),remit=(el('tall-from').value||'').trim()||TALL_FROM_DEF;
   if(!dest||!dest.includes('@')){toast('Escribe el correo de destino','err');return;}
   try{localStorage.setItem(TALL_MAIL_KEY,dest);localStorage.setItem(TALL_FROM_KEY,remit);}catch(e){}
-  let cfg=getEJSCfg();
-  if(!cfg||!cfg.serviceId||!cfg.publicKey||!cfg.templateId){try{const s=await get(R(db,EMCFG));if(s.exists())cfg=s.val();}catch(e){}}
-  if(!cfg||!cfg.serviceId||!cfg.publicKey||!cfg.templateId){toast('Configura EmailJS primero (Panel Administrativo → Correo automático)','err',6000);return;}
+  const cfg=await cfgCorreo();
+  if(!mailListo(cfg)){toast('Configura el flujo de Power Automate primero (Panel Administrativo → Correo automático)','err',6000);return;}
   if(!confirm(`Se enviará el reporte de turnos:\n\nPara: ${dest}\nRemitente: ${remit}\nSemana: ${fmtFechaCorta(_tallData.lun)} → ${fmtFechaCorta(_tallData.dom)}\n\n¿Enviar ahora?`))return;
   const btn=el('tall-mail');if(btn){btn.disabled=true;btn.textContent='Enviando...';}
   try{
     const html=htmlReporteTurnos(_tallData,remit);
-    emailjs.init(cfg.publicKey);
-    await emailjs.send(cfg.serviceId,cfg.templateId,{to_email:dest,cc_email:'',subject:_tallAsunto,html_content:html,message:html,from_name:'Notificaciones Tráfico',from_email:remit,reply_to:remit,periodo:_tallAsunto,timestamp:new Date().toLocaleString('es')});
+    await enviarCorreo(cfg,{to_email:dest,cc_email:'',subject:_tallAsunto,html_content:html,message:html,from_name:'Notificaciones Tráfico',from_email:remit,reply_to:remit,periodo:_tallAsunto,timestamp:new Date().toLocaleString('es')});
     toast('✅ Reporte enviado a '+dest,'ok',5000);
     await addLog(`Reporte de turnos ${_tallData.lun}→${_tallData.dom} enviado a ${dest} (por ${CU})`);
-  }catch(e){console.error(e);toast('⛔ No se pudo enviar: '+(e.text||e.message||'revisa EmailJS'),'err',6000);}
+  }catch(e){console.error(e);toast('⛔ No se pudo enviar: '+(e.text||e.message||'revisa el flujo de Power Automate'),'err',6000);}
   finally{if(btn){btn.disabled=false;btn.textContent='📧 Enviar por correo';}}
 }
 let _tallSel=null,_tallSelLun=null,_tallImgTok=0;
@@ -5292,7 +5312,7 @@ async function loadEmailCfg(){
     const wk=getCurrentWeek();
     el('test-desde').value=wk.desde;el('test-hasta').value=wk.hasta;
     const s=await get(R(db,EMCFG));if(!s.exists())return;const v=s.val();
-    if(v.serviceId)el('ejs-sid').value=v.serviceId;if(v.templateId)el('ejs-tid').value=v.templateId;if(v.publicKey)el('ejs-key').value=v.publicKey;
+    if(v.flowUrl)el('ejs-url').value=v.flowUrl;
     if(v.para)el('em-para').value=v.para;if(v.cc)el('em-cc').value=v.cc;if(v.ccTrafico)el('em-cc-trafico').value=v.ccTrafico;
     if(v.autoDia!==undefined)el('auto-dia').value=v.autoDia;if(v.autoHora)el('auto-hora').value=v.autoHora;
     if(v.autoTipo)el('auto-tipo').value=v.autoTipo;if(v.autoPeriodo)el('auto-periodo').value=v.autoPeriodo;
@@ -5391,8 +5411,8 @@ el('auto-periodo')?.addEventListener('change',toggleAutoCustom);
 
 // EMAIL
 el('btn-save-email').addEventListener('click',async()=>{
-  const cfg={serviceId:el('ejs-sid').value.trim(),templateId:el('ejs-tid').value.trim(),publicKey:el('ejs-key').value.trim(),para:el('em-para').value.trim(),cc:el('em-cc').value.trim(),ccTrafico:el('em-cc-trafico').value.trim(),autoDia:el('auto-dia').value,autoHora:el('auto-hora').value,autoTipo:el('auto-tipo').value,autoPeriodo:el('auto-periodo').value};
-  if(!cfg.serviceId||!cfg.templateId||!cfg.publicKey){toast('Completa los 3 campos de EmailJS','err');return;}
+  const cfg={flowUrl:el('ejs-url').value.trim(),para:el('em-para').value.trim(),cc:el('em-cc').value.trim(),ccTrafico:el('em-cc-trafico').value.trim(),autoDia:el('auto-dia').value,autoHora:el('auto-hora').value,autoTipo:el('auto-tipo').value,autoPeriodo:el('auto-periodo').value};
+  if(!/^https:\/\//i.test(cfg.flowUrl)){toast('Pega la URL del flujo de Power Automate (debe empezar con https://)','err');return;}
   if(cfg.autoPeriodo==='custom'){
     cfg.autoCustomDesde=el('auto-custom-desde').value;cfg.autoCustomHasta=el('auto-custom-hasta').value;
     if(!cfg.autoCustomDesde||!cfg.autoCustomHasta){toast('Selecciona las fechas "Desde" y "Hasta" personalizadas','err');return;}
@@ -5401,8 +5421,8 @@ el('btn-save-email').addEventListener('click',async()=>{
   try{await set(R(db,EMCFG),cfg);try{localStorage.setItem('wl_ejs',JSON.stringify(cfg));}catch(e){}toast('Configuración guardada ✓','ok');startAutoSched(cfg);}catch(e){toast('Error','err');}
 });
 el('btn-test-email').addEventListener('click',async()=>{
-  const cfg={serviceId:el('ejs-sid').value.trim(),templateId:el('ejs-tid').value.trim(),publicKey:el('ejs-key').value.trim(),para:el('em-para').value.trim(),cc:el('em-cc').value.trim()};
-  if(!cfg.serviceId||!cfg.publicKey){toast('Completa los datos de EmailJS primero','err');return;}
+  const cfg={flowUrl:el('ejs-url').value.trim(),para:el('em-para').value.trim(),cc:el('em-cc').value.trim()};
+  if(!cfg.flowUrl){toast('Pega primero la URL del flujo de Power Automate','err');return;}
   const desde=el('test-desde').value,hasta=el('test-hasta').value;
   if(!desde||!hasta){toast('Selecciona las fechas de prueba','err');return;}
   await sendEmailReport(el('auto-tipo').value||'resumen',el('auto-periodo').value||'semana',{...cfg,testDesde:desde,testHasta:hasta});
@@ -5508,7 +5528,7 @@ function buildEmailHTML(tipo,desde,hasta,sumObj,rowsByUser,usersArr){
 }
 
 // ── CONTROL DE TAMAÑO PARA EMAILJS (límite real ~50KB en template_params) ──
-const EMAILJS_SAFE_LIMIT=46000; // margen de seguridad bajo los 50,000 caracteres
+const EMAILJS_SAFE_LIMIT=400000; // (nombre histórico) tope de tamaño del HTML por correo; Power Automate/Outlook aceptan mucho más que el antiguo límite de 50 KB
 function htmlByteSize(html){return new Blob([html]).size;}
 // Si el HTML resumen excede el límite, se comprime el desglose diario por niveles,
 // sin perder el detalle de marcaciones (solo se acorta el texto de cada línea).
@@ -5818,8 +5838,8 @@ async function buildRRHHSeguro(desde,hasta,modo){
 
 async function sendEmailReport(tipo,periodo,cfgOverride){
   let cfg=cfgOverride;
-  if(!cfg||!cfg.serviceId){try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura EmailJS primero','err');return;}cfg=s.val();}catch(e){toast('Error config','err');return;}}
-  if(!cfg.publicKey||!cfg.serviceId||!cfg.templateId){toast('Faltan datos EmailJS','err');return;}
+  if(!cfg||!cfg.flowUrl){try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura primero la URL del flujo de Power Automate','err');return;}cfg={...s.val(),...(cfg||{}),flowUrl:s.val().flowUrl};}catch(e){toast('Error config','err');return;}}
+  if(!cfg.flowUrl){toast('Falta la URL del flujo de Power Automate (Panel Administrativo → Correo automático)','err');return;}
   toast('Generando y enviando...');
   try{
     // Determine date range
@@ -5867,31 +5887,25 @@ async function sendEmailReport(tipo,periodo,cfgOverride){
     const sal=getSaludo();
     // Professional subject with department info
     // Mismo asunto base en Previo y Oficial (con "Re:" en el Oficial) para que Gmail/Outlook
-    // agrupen ambos correos en la misma conversación — EmailJS no permite fijar cabeceras
+    // agrupen ambos correos en la misma conversación — el flujo no fija cabeceras
     // In-Reply-To/References, así que esto es lo más cercano a "responder sobre el mismo correo".
     const subjectBase=(tipo==='rrhh'?'Asistencia RRHH Dpto. Juguetería Westland Nivel 300 · ':'Marcaciones Dpto. Juguetería Westland Nivel 300 · ')+desde+' al '+hasta;
     const subject=(tipo==='rrhh'&&cfg.modoRRHH==='oficial')?('Re: '+subjectBase):subjectBase;
     const tParams={to_email:cfg.para,cc_email:cfg.cc||'',subject,html_content:htmlTable,message:htmlTable,saludo:sal,periodo:desde+' al '+hasta,timestamp:new Date().toLocaleString('es')};
     let sent=false;
-    try{
-      const resp=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json','origin':'https://westland-marcaciones.firebaseapp.com'},body:JSON.stringify({service_id:cfg.serviceId,template_id:cfg.templateId,user_id:cfg.publicKey,template_params:tParams})});
-      if(resp.ok||resp.status===200){sent=true;}else{const t=await resp.text();console.warn('REST status',resp.status,t);}
-    }catch(fe){console.warn('REST fallback:',fe);}
-    if(!sent&&typeof emailjs!=='undefined'){
-      try{emailjs.init(cfg.publicKey);await emailjs.send(cfg.serviceId,cfg.templateId,tParams);sent=true;}catch(se){throw se;}
-    }
+    await enviarCorreo(cfg,tParams);sent=true;
     if(sent){
       const tag=(tipo==='resumen'||tipo==='semanal'||tipo==='rrhh')&&nivelComp>0?' (comprimido nivel '+nivelComp+' por tamaño)':'';
       toast('✅ Enviado a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',6000);
       await addLog('Correo '+tipo+': '+cfg.para+' '+desde+'→'+hasta+tag);
     }
-    else{toast('No se pudo enviar. Verifica EmailJS.','err');}
-  }catch(e){console.error(e);toast('Error: '+(e.text||e.message||'revisa EmailJS'),'err',6000);}
+    else{toast('No se pudo enviar. Verifica el flujo de Power Automate.','err');}
+  }catch(e){console.error(e);toast('Error: '+(e.text||e.message||'revisa el flujo de Power Automate'),'err',6000);}
 }
 let autoEnableInt=null;
 function startAutoSched(cfg){
   clearInterval(autoSchedInt);
-  if(!cfg||!cfg.serviceId||!cfg.autoHora||cfg.autoDia===undefined)return;
+  if(!cfg||!cfg.flowUrl||!cfg.autoHora||cfg.autoDia===undefined)return;
   const[th,tm]=cfg.autoHora.split(':').map(Number),td=parseInt(cfg.autoDia);
   el('auto-status').innerHTML='⏰ <strong>'+['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][td]+'</strong> a las <strong>'+cfg.autoHora+'</strong> — <span style="color:var(--ac)">Activo ✓</span>';
   autoSchedInt=setInterval(async()=>{const now=new Date();if(now.getDay()===td&&now.getHours()===th&&now.getMinutes()===tm&&now.getSeconds()<10){await sendEmailReport(cfg.autoTipo||'resumen',cfg.autoPeriodo||'semana',cfg);}},9000);
@@ -6218,12 +6232,11 @@ el('btn-confirmar-envio-banco').addEventListener('click',async function(){
   const banco=metodo==='ach'?el('banco-nombre-banco').value:el('banco-yappy-banco').value;
   const cuenta=metodo==='ach'?el('banco-cuenta').value.trim():'';
   const tel=metodo==='yappy'?el('banco-yappy-tel').value.trim():'';
-  const ejs=getEJSCfg();
-  if(!ejs.serviceId||!ejs.publicKey||!ejs.templateId){
-    toast('Configura EmailJS en el Panel Administrativo primero','err',5000);return;
+  const ejs=await cfgCorreo();
+  if(!mailListo(ejs)){
+    toast('El correo automático no está configurado todavía (Panel Administrativo → Correo automático)','err',5000);return;
   }
   try{
-    emailjs.init(ejs.publicKey);
     const nombreColab=(CUM&&CUM.nombre)||CU;
     const cedula=(CUM&&CUM.cedula)||'(no registrada)';
     const emailColab=realMail(CU,CUM&&CUM.email)||'(no registrado)';
@@ -6245,7 +6258,7 @@ el('btn-confirmar-envio-banco').addEventListener('click',async function(){
       +'</table>'
       +'<p style="margin-top:14px;border-top:1px solid #00313C;padding-top:8px;color:#00313C;font-size:11px;font-weight:700">Westland Marcaciones · Juguetería Nivel 300 · '+new Date().toLocaleString('es')+'</p>'
       +'</div>';
-    await emailjs.send(ejs.serviceId,ejs.templateId,{
+    await enviarCorreo(ejs,{
       to_email:destino,
       cc_email:cc,
       subject:'Datos bancarios — '+nombreColab+' — Juguetería Westland Nivel 300',
@@ -6258,7 +6271,7 @@ el('btn-confirmar-envio-banco').addEventListener('click',async function(){
     toast('Enviado correctamente','ok',5000);
     await addLog('Banco enviado a nómina: '+CU+' → '+destino);
   }catch(e){
-    toast('Error al enviar: '+(e.text||e.message||'revisa EmailJS'),'err',5000);
+    toast('Error al enviar: '+(e.text||e.message||'revisa el flujo de Power Automate'),'err',5000);
     console.error(e);
   }
 });
@@ -7121,8 +7134,8 @@ el('btn-bandeja-sel-todos')?.addEventListener('click',()=>{
 el('btn-bandeja-enviar')?.addEventListener('click',async()=>{
   const selChecks=[...document.querySelectorAll('.bandeja-check:checked')];
   if(!selChecks.length){toast('Selecciona al menos un colaborador','err');return;}
-  const ejs=getEJSCfg();
-  if(!ejs.serviceId||!ejs.publicKey||!ejs.templateId){toast('Configura EmailJS primero','err');return;}
+  const ejs=await cfgCorreo();
+  if(!mailListo(ejs)){toast('Configura primero el flujo de Power Automate (Correo automático)','err');return;}
   const s=await get(R(db,BANCO_BANDEJA_PATH));
   if(!s.exists())return;
   const todos=s.val();
@@ -7153,8 +7166,7 @@ el('btn-bandeja-enviar')?.addEventListener('click',async()=>{
     +`<p style="margin-top:14px;border-top:2px solid #00313C;padding-top:8px;color:#00313C;font-size:11px;font-weight:700">Planilla Camarón — Juguetería Westland · Nivel 300 · ${new Date().toLocaleString('es')}</p>`
     +`</div>`;
   try{
-    emailjs.init(ejs.publicKey);
-    await emailjs.send(ejs.serviceId,ejs.templateId,{
+    await enviarCorreo(ejs,{
       to_email:'jdecerega@saks.com.pa',
       cc_email:'amendez@saks.com.pa',
       subject:`Datos Bancarios — ${selData.length} colaboradores — Westland Nivel 300 — ${new Date().toLocaleDateString('es')}`,
@@ -7165,7 +7177,7 @@ el('btn-bandeja-enviar')?.addEventListener('click',async()=>{
     toast('Datos bancarios enviados ✓','ok',5000);
     await addLog('Bandeja bancaria enviada: '+selData.map(d=>d.uid).join(', ')+' por '+CU);
   }catch(e){
-    el('bandeja-banco-status').textContent='Error: '+(e.text||e.message||'Revisa EmailJS');
+    el('bandeja-banco-status').textContent='Error: '+(e.text||e.message||'Revisa el flujo de Power Automate');
     el('bandeja-banco-status').style.color='var(--dn)';
     toast('Error al enviar','err');
   }
@@ -8055,7 +8067,7 @@ async function renderVistaSemanal(refDate,hastaDate){
         totalPorDia[vi].desc=(totalPorDia[vi].desc||0)+descuento;totalDescSemana+=descuento;totalDescUsuario+=descuento;
         const mLines=dayMarks.map(m=>`<div style="white-space:nowrap;line-height:1.6"><span style="color:var(--mt);font-size:10px">${tipoLabel(m.tipo)}${m.generadoPorSistema?' <span title="Generada por el sistema — no fue un toque real" style="color:#ffb020">🤖</span>':''}</span><br><span style="color:var(--ac);font-family:'DM Mono',monospace;font-size:11px">${fmtHoraAP(m)}</span></div>`).join('');
         const badge=completo?`<div style="color:#00c9a7;font-size:10px;font-weight:700;margin-top:2px">✅ $${monto.toFixed(2)}</div>${datosSospechosos?`<div style="color:#ffb020;font-size:9px;font-weight:700;margin-top:1px">⚠ Revisar esta marca (dato inconsistente)</div>`:''}`:`<div style="color:var(--wn);font-size:10px;margin-top:2px">⏳ ${cnt}/4 · $${monto.toFixed(2)}</div>`;
-        const descHtml=descAuto>0?`<div style="color:#ff6b6b;font-size:9.5px;font-weight:700;margin-top:2px">💸 Desc: -$${descAuto.toFixed(2)}</div>`:'';
+        const descHtml=descAuto>0?`<div style="color:#ff6b6b;font-size:9.5px;font-weight:700;margin-top:2px">💸 Desc: -$${descAuto.toFixed(2)}</div>`+((!datosSospechosos&&tar>0)?btnAprobarFalta(u.user,k,Math.round((descAuto/tar)*8*60)):''):'';
         const ferHtml=isFer?`<div style="color:#ffb020;font-size:9.5px;font-weight:700;margin-top:2px">🎉 Feriado · tarifa $${tar.toFixed(2)}${(uObj.tarifa?.feriado>0)?'':' ⚠ sin tarifa feriado en su perfil (se usó la regular)'}</div>`:'';
         const descManHtml=descManualMonto>0?`<div style="color:#c084fc;font-size:9px;font-weight:700;margin-top:1px">🔒 Confirmado: -$${descManualMonto.toFixed(2)} (${escHtml(descManInfo.motivo||'sin motivo')}) · por ${escHtml(descManInfo.por||'?')}</div>`:'';
         const adelDeudaHtml=cdAd.monto>0?`<div style="color:#f59e0b;font-size:9px;font-weight:700;margin-top:1px">⏱ ADELANTO de horas: ${cdAd.deuda} min · pagado completo, sin descuento (+$${cdAd.monto.toFixed(2)}) · queda como deuda por reponer</div>`:'';
@@ -8204,7 +8216,8 @@ async function buildRRHHData(desde,hasta){
       const descuento=((k>=DESCUENTO_DESDE&&!datosSospechosos)?+(tar-montoBase).toFixed(2):0)+descManualMonto;
       const horas=datosSospechosos?8:+Math.min(hrsParcial+cdAd.min/60,8).toFixed(2);
       totalUsuario+=monto;descUsuario+=descuento;
-      return{tipo:completo?'completo':'parcial',tar,cnt,monto,descuento,horas,datosSospechosos,adelMin:cdAd.min,adelMonto:cdAd.monto,acumAplicadoMin:acumAplicado>0?Math.round(acumAplicado*60):0,adelNota:verNotaAdel&&(((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))>0?`+${Math.round((((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))*60)} min adelantados (${trazaAdel(k,acumRes,bancoOrigU)})`:''};
+      const faltaAprobMin=(k>=DESCUENTO_DESDE&&!datosSospechosos&&tar>0)?Math.round(((tar-montoBase)/tar)*8*60):0;
+      return{tipo:completo?'completo':'parcial',tar,cnt,monto,descuento,horas,datosSospechosos,faltaAprobMin,adelMin:cdAd.min,adelMonto:cdAd.monto,acumAplicadoMin:acumAplicado>0?Math.round(acumAplicado*60):0,adelNota:verNotaAdel&&(((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))>0?`+${Math.round((((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))*60)} min adelantados (${trazaAdel(k,acumRes,bancoOrigU)})`:''};
     });
     filas.push({user:u.user,nombre:u.nombre,cedula:uObj.cedula||u.cedula||'',dias:diasArr,totalUsuario:+totalUsuario.toFixed(2),descUsuario:+descUsuario.toFixed(2),acumUsrMin});
   }
@@ -8297,6 +8310,7 @@ async function buildRRHHDataMerged(desde,hasta,modo){
       if(!wkMap[dv.k])return;
       const reg=wkMap[dv.k][f.user];
       if(!reg){if(f.dias[vi]&&f.dias[vi].tipo==='ausente')f.dias[vi]={tipo:'libre'};return;}
+      if(reg.real)return; // excepción por colaborador: se queda con su marcación real (y su descuento), sin el preliminar
       const horas=+Math.min(horasEntreHM(reg.desde,reg.hasta),8).toFixed(2);
       const dowNum=dv.d.getDay();
       const tar=dowNum===0?(uObj.tarifa?.domingo||uObj.tarifa?.regular||20):(uObj.tarifa?.regular||20);
@@ -8363,6 +8377,7 @@ async function buildCruceDias(){
       const todos=new Set([...Object.keys(previo),...Object.keys(oficial)]);
       todos.forEach(uid=>{
         const p=previo[uid],o=oficial[uid];
+        if((p&&p.real)||(o&&o.real))return; // usa marcación real: no se compara contra el preliminar
         let estado=null;
         if(p&&!o)estado='❌ No se presentó';
         else if(!p&&o)estado='➕ Vino sin estar en el previo';
@@ -8446,6 +8461,7 @@ async function renderVistaRRHH(desde,hasta){
         +(dd.adelNota?`<div style="font-size:9px;color:#38bdf8;font-weight:700;margin-top:1px;line-height:1.3">⏩ ${escHtml(dd.adelNota)}</div>`:'')
         +`<div style="font-weight:800;font-size:12px;color:var(--ac);margin-top:1px">$${moneyRRHH(dd.monto)}</div>`
         +(dd.descuento>0?`<div style="color:#ff6b6b;font-size:9.5px;font-weight:700;margin-top:1px">💸 -$${moneyRRHH(dd.descuento)}</div>`:'')
+        +(dd.faltaAprobMin>0?btnAprobarFalta(f.user,data.diasVis[vi].k,dd.faltaAprobMin):'')
         +(dd.datosSospechosos?`<div style="color:#ffb020;font-size:9px;font-weight:700;margin-top:1px">⚠ Revisar</div>`:'')
         +dpCeldaHtml(dd,false)
         +`</td>`;
@@ -8611,6 +8627,13 @@ function initRRHHWkndUI(){
     el(`rrhh-wknd-${d.key}`)?.addEventListener('change',()=>cargarUsarRealDia(d.key));
     cargarUsarRealDia(d.key);
   });
+  cont.addEventListener('change',e=>{
+    const row=e.target.closest&&e.target.closest('.rrhh-wknd-row');if(!row)return;
+    const chk=row.querySelector('.wknd-chk'),rl=row.querySelector('.wknd-real');
+    const setT=dis=>row.querySelectorAll('.wknd-desde,.wknd-hasta').forEach(i=>{i.disabled=dis;i.style.opacity=dis?'.4':'';});
+    if(e.target===rl){if(rl.checked&&chk)chk.checked=true;setT(rl.checked);}
+    else if(e.target===chk&&!chk.checked&&rl){rl.checked=false;setT(false);}
+  });
   cont.addEventListener('click',e=>{
     const bc=e.target.closest('[data-wknd-cargar]');if(bc){const[dk,et]=bc.dataset.wkndCargar.split('|');renderRRHHWkndDayList(dk,et);return;}
     const bg=e.target.closest('[data-wknd-guardar]');if(bg){const[dk,et]=bg.dataset.wkndGuardar.split('|');saveRRHHWkndDay(dk,et);return;}
@@ -8646,9 +8669,12 @@ async function renderRRHHWkndDayList(dayKey,etapa){
         <input type="checkbox" class="wknd-chk" ${reg?'checked':''} style="width:auto;flex-shrink:0;accent-color:var(--ac)">
         <span style="overflow:hidden"><span style="color:var(--tx)">${u.nombre}</span><br><span style="font-size:10px;color:var(--mt)">${u.user}</span></span>
       </label>
-      <input type="time" class="fc wknd-desde" value="${reg?.desde||dayCfg.defDesde}" style="width:96px;font-size:12px;padding:5px 6px;flex:0 0 auto">
+      <label title="Solo para este colaborador: ignora el dato preliminar y usa su marcación real (con su descuento). Útil si ya se retiró o se confirmó otra cosa." style="display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:#38bdf8;cursor:pointer;flex:0 0 auto">
+        <input type="checkbox" class="wknd-real" ${reg&&reg.real?'checked':''} style="width:auto;flex-shrink:0;accent-color:#38bdf8">Marc. real
+      </label>
+      <input type="time" class="fc wknd-desde" value="${reg?.desde||dayCfg.defDesde}" ${reg&&reg.real?'disabled':''} style="width:96px;font-size:12px;padding:5px 6px;flex:0 0 auto;${reg&&reg.real?'opacity:.4':''}">
       <span style="color:var(--mt)">–</span>
-      <input type="time" class="fc wknd-hasta" value="${reg?.hasta||dayCfg.defHasta}" style="width:96px;font-size:12px;padding:5px 6px;flex:0 0 auto">
+      <input type="time" class="fc wknd-hasta" value="${reg?.hasta||dayCfg.defHasta}" ${reg&&reg.real?'disabled':''} style="width:96px;font-size:12px;padding:5px 6px;flex:0 0 auto;${reg&&reg.real?'opacity:.4':''}">
     </div>`;
   }).join('');
 }
@@ -8662,7 +8688,9 @@ async function saveRRHHWkndDay(dayKey,etapa){
     const data={};
     document.querySelectorAll(`#rrhh-wknd-list-${dayKey}-${etapa} .rrhh-wknd-row`).forEach(row=>{
       const chk=row.querySelector('.wknd-chk');if(!chk||!chk.checked)return;
+      const real=!!row.querySelector('.wknd-real')?.checked;
       data[row.dataset.user]={desde:row.querySelector('.wknd-desde')?.value||dayCfg.defDesde,hasta:row.querySelector('.wknd-hasta')?.value||dayCfg.defHasta};
+      if(real)data[row.dataset.user].real=true; // este colaborador usa su marcación real, no el preliminar
     });
     await saveWkPago(fecha,etapa,data);
     const v=el('rrhh-desde').value,h=el('rrhh-hasta').value;
@@ -8740,13 +8768,46 @@ async function enviarRRHH(modo){
   const st=el('rrhh-enviar-status');if(st)st.textContent='Enviando...';
   try{
     let cfg={};try{const s=await get(R(db,EMCFG));cfg=s.exists()?s.val():{};}catch(e){}
-    if(!cfg.publicKey||!cfg.serviceId||!cfg.templateId){toast('Configura EmailJS primero (arriba, en Envío programado automático)','err');if(st)st.textContent='';return;}
+    if(!cfg.flowUrl){toast('Configura primero la URL del flujo de Power Automate (Correo automático)','err');if(st)st.textContent='';return;}
     await sendEmailReport('rrhh','custom',{...cfg,para,cc,testDesde:desde,testHasta:hasta,modoRRHH:modo});
   }catch(e){console.error(e);toast('Error al enviar: '+(e.message||e),'err');}
   finally{if(st)st.textContent='';}
 }
 el('btn-rrhh-enviar-previo')?.addEventListener('click',()=>enviarRRHH('previo'));
 el('btn-rrhh-enviar-oficial')?.addEventListener('click',()=>enviarRRHH('oficial'));
+
+// ── ✅ APROBAR FALTANTE → HORAS POR REPONER ─────────────────────────────────────────────────────
+// Cualquier faltante (tardanza, salida temprano, almuerzo largo…) que hoy se descuenta en Vista Semanal o
+// en Vista RRHH puede aprobarlo un administrador: el día se paga COMPLETO y esos minutos quedan en la
+// bandeja de "Horas por reponer" (meta_v1/deuda_horas). Se van pagando solos con el tiempo que el
+// colaborador se quede de más en los días siguientes (calcularRepago). No cambia el cálculo existente:
+// reutiliza el mismo registro de deuda, así Vista Semanal, RRHH, correos y reporte individual coinciden.
+function btnAprobarFalta(user,fecha,min){
+  if(!(min>0)||!user||!fecha)return '';
+  return `<button type="button" data-aprobar-falta="${escHtml(user)}|${fecha}|${min}" title="Pagar el día completo y dejar estos ${min} min en Horas por reponer" style="margin-top:3px;padding:3px 7px;font-size:9.5px;font-weight:800;border-radius:8px;border:1px solid #f59e0b;background:transparent;color:#f59e0b;cursor:pointer">✅ Aprobar y pasar ${min} min a reponer</button>`;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('[data-aprobar-falta]');if(!b)return;
+  const[user,fecha,minS]=String(b.dataset.aprobarFalta||'').split('|');const min=parseInt(minS,10);
+  if(!user||!fecha||!(min>0))return;
+  if(!ADMINS.includes(CU)){toast('Solo un administrador puede aprobar un faltante','err');return;}
+  if(!confirm(`¿Aprobar el faltante de ${user} del ${fecha}?\n\nSe le pagará el día COMPLETO y quedarán ${min} min (${fmtMinHM(min)}) en "Horas por reponer", que se irán descontando con el tiempo que se quede de más en otros días.`))return;
+  b.disabled=true;
+  try{
+    const ref=R(db,`${DEUDA}/${user}/${fecha}`);
+    const prev=await get(ref);
+    if(prev.exists()&&!(prev.val()||{}).saldada){toast('Ese día ya tiene horas por reponer registradas','err');b.disabled=false;return;}
+    const inicio=sumaDiasISO(fecha,1),hasta=sumaDiasISO(fecha,6);
+    await set(ref,{fecha,minBruto:min,almIncl:false,almMin:0,min,inicio,hasta,motivo:'Faltante aprobado por administrador (tardanza / salida temprano)',por:CU,ts:Date.now(),aprobado:true});
+    await addLog(`✅ Faltante APROBADO y pasado a Horas por reponer: ${user} — ${fecha} — ${min} min; el día se paga completo (por ${CU})`);
+    toast('✅ Aprobado: día pagado completo y minutos pasados a Horas por reponer','ok',4500);
+    const sv=el('sem-desde')?.value,sh=el('sem-hasta')?.value;
+    if(el('sem-tabla')&&el('sem-tabla').innerHTML.includes('<table'))renderVistaSemanal(sv||null,sh||undefined);
+    const rv=el('rrhh-desde')?.value,rh=el('rrhh-hasta')?.value;
+    if(el('rrhh-tabla')&&el('rrhh-tabla').innerHTML.includes('<table')&&rv&&rh)renderVistaRRHH(rv,rh);
+    try{renderDeudaResumen();}catch(_){}
+  }catch(err){console.warn('aprobarFalta',err);toast('⛔ No se pudo aprobar: '+(err.message||err),'err');b.disabled=false;}
+});
 
 // MANUAL
 async function renderDescManLista(fecha){
@@ -10090,7 +10151,7 @@ function buildResumenHTML(desde,hasta,sumObj){
   <div id="c">
     <h2 style="color:#00313C;margin-bottom:4px">Resumen de Marcaciones — Juguetería Westland</h2>
     <p style="color:#555;margin-bottom:14px">Período: <strong>${desde}</strong> al <strong>${hasta}</strong> · Nivel 300</p>
-    <div class="box">💡 <strong>"Copiar"</strong> → Ctrl+C → pega en Outlook → tabla formateada. <strong>"Correo"</strong> envía directo con EmailJS. <strong>"HTML"</strong> descarga para adjuntar.</div>
+    <div class="box">💡 <strong>"Copiar"</strong> → Ctrl+C → pega en Outlook → tabla formateada. <strong>"Correo"</strong> envía directo (Power Automate). <strong>"HTML"</strong> descarga para adjuntar.</div>
     <table id="mt">
       <thead><tr><th style="text-align:center;width:36px">#</th><th>Empleado</th><th style="text-align:center">Días</th><th style="text-align:center">Horas</th><th style="text-align:right">Bruto</th><th style="text-align:right">Pend. info</th><th style="text-align:right">NETO</th></tr></thead>
       <tbody>${tbody}</tbody>
@@ -10098,20 +10159,26 @@ function buildResumenHTML(desde,hasta,sumObj){
     </table>
     <footer>Planilla Camarón — Juguetería Westland · Nivel 300</footer>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"><\/script>
   <script>
     const _e=${ejs};const _d="${desde}",_h="${hasta}";
+    async function _enviarFlujo(m){
+      const lista=function(s){return String(s||'').split(',').join(';').split(' ').join('');};
+      const payload={to:lista(m.to_email),cc:lista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:'notificacioneswestland@outlook.com',fromName:'Notificaciones Westland',replyTo:'',periodo:m.periodo||'',timestamp:m.timestamp||''};
+      let r;
+      try{r=await fetch(_e.flowUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)});}
+      catch(x){throw new Error('No se recibio confirmacion del flujo de Power Automate. Revisa la URL y la accion Respuesta del flujo.');}
+      if(!r.ok)throw new Error('El flujo respondio '+r.status);
+    }
     function copiar(){const t=document.getElementById('mt');const r=document.createRange();r.selectNode(t);window.getSelection().removeAllRanges();window.getSelection().addRange(r);try{document.execCommand('copy');alert('✅ Tabla copiada. Pega en Outlook con Ctrl+V.');}catch(e){alert('Ctrl+A luego Ctrl+C.');}}
     async function enviar(){
-      if(!_e.serviceId||!_e.publicKey){alert('Configura EmailJS en el Panel Administrativo.');return;}
+      if(!_e.flowUrl){alert('Configura el flujo de Power Automate en el Panel Administrativo.');return;}
       const b=document.getElementById('bejs');b.textContent='Enviando...';b.disabled=true;
       try{
-        emailjs.init(_e.publicKey);
         const h=new Date().getHours();const s=h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches';
         // Construye el cuerpo y, si excede el límite seguro de EmailJS, oculta progresivamente
         // las filas de desglose diario (📅) menos críticas — primero las de jornada completa
         // sin diferencias — para bajar de tamaño sin perder el resumen ni las filas con novedades.
-        const LIMITE=46000;
+        const LIMITE=400000;
         function tamanoBytes(html){return new Blob([html]).size;}
         function construir(nota){
           const tbl=document.getElementById('mt').outerHTML;
@@ -10139,7 +10206,7 @@ function buildResumenHTML(desde,hasta,sumObj){
           ocultadas.forEach(tr=>tr.style.display='');
           detalleRows.forEach(tr=>tr.style.display='');
         }
-        await emailjs.send(_e.serviceId,_e.templateId,{to_email:_e.para,cc_email:_e.cc||'',subject:'Marcaciones Dpto. Juguetería Westland Nivel 300 · '+_d+' al '+_h,html_content:msg,message:s+' — Planilla Westland Resumen '+_d+' al '+_h,saludo:s,periodo:_d+' al '+_h,timestamp:new Date().toLocaleString('es')});
+        await _enviarFlujo({to_email:_e.para,cc_email:_e.cc||'',subject:'Marcaciones Dpto. Juguetería Westland Nivel 300 · '+_d+' al '+_h,html_content:msg,message:s+' — Planilla Westland Resumen '+_d+' al '+_h,saludo:s,periodo:_d+' al '+_h,timestamp:new Date().toLocaleString('es')});
         b.textContent='✅ Enviado';alert('✅ Correo enviado a '+_e.para);
       }catch(e){b.textContent='✉ Correo';b.disabled=false;alert('Error: '+(e.text||e.message||JSON.stringify(e)));}
     }
@@ -10230,21 +10297,27 @@ function buildDetalladoHTML(usersArr,desde,hasta,rowsByUser,summs){
     <div id="rb">${sections}</div>
     <footer>Planilla Camarón — Juguetería Westland · Nivel 300</footer>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"><\/script>
   <script>
     const _e=${ejs};const _d="${desde}",_h="${hasta}";
+    async function _enviarFlujo(m){
+      const lista=function(s){return String(s||'').split(',').join(';').split(' ').join('');};
+      const payload={to:lista(m.to_email),cc:lista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:'notificacioneswestland@outlook.com',fromName:'Notificaciones Westland',replyTo:'',periodo:m.periodo||'',timestamp:m.timestamp||''};
+      let r;
+      try{r=await fetch(_e.flowUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)});}
+      catch(x){throw new Error('No se recibio confirmacion del flujo de Power Automate. Revisa la URL y la accion Respuesta del flujo.');}
+      if(!r.ok)throw new Error('El flujo respondio '+r.status);
+    }
     (()=>{const h=new Date().getHours();const s=h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches';document.getElementById('hsal').textContent=s+' — Reporte Detallado · Juguetería Westland';})();
     function copiar(){const el=document.getElementById('rb');const r=document.createRange();r.selectNode(el);window.getSelection().removeAllRanges();window.getSelection().addRange(r);try{document.execCommand('copy');alert('✅ Copiado. Pega en Outlook con Ctrl+V.');}catch(e){alert('Ctrl+A luego Ctrl+C.');}}
     function dlHTML(){const b=new Blob([document.documentElement.outerHTML],{type:'text/html;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='detallado_'+_d+'_'+_h+'.html';a.click();URL.revokeObjectURL(a.href);}
     async function enviar(){
-      if(!_e.serviceId||!_e.publicKey){alert('Configura EmailJS en el Panel Administrativo.');return;}
+      if(!_e.flowUrl){alert('Configura el flujo de Power Automate en el Panel Administrativo.');return;}
       const b=document.getElementById('bejs');b.textContent='Enviando...';b.disabled=true;
       try{
-        emailjs.init(_e.publicKey);
         const h=new Date().getHours();const s=h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches';
         const rb=document.getElementById('rb').cloneNode(true);rb.querySelectorAll('script,button').forEach(n=>n.remove());
         const msg='<div style="font-family:Arial,Helvetica,sans-serif;color:#022"><h2 style="color:#00313C;margin:0 0 4px 0">'+s+' — Reporte Detallado · Juguetería Westland · Nivel 300</h2><p style="color:#555;font-size:13px;margin:0 0 12px 0">Período: <strong>'+_d+'</strong> al <strong>'+_h+'</strong></p>'+rb.innerHTML+'<p style="margin-top:12px;border-top:1px solid #00313C;padding-top:8px;color:#00313C;font-size:12px;font-weight:700">Planilla Camarón — Juguetería Westland · Nivel 300</p></div>';
-        await emailjs.send(_e.serviceId,_e.templateId,{to_email:_e.para,cc_email:_e.cc||'',subject:'Marcaciones Detallado Dpto. Juguetería Westland Nivel 300 · '+_d+' al '+_h,html_content:msg,message:s+' — Planilla Westland Detallado '+_d+' al '+_h,saludo:s,periodo:_d+' al '+_h,timestamp:new Date().toLocaleString('es')});
+        await _enviarFlujo({to_email:_e.para,cc_email:_e.cc||'',subject:'Marcaciones Detallado Dpto. Juguetería Westland Nivel 300 · '+_d+' al '+_h,html_content:msg,message:s+' — Planilla Westland Detallado '+_d+' al '+_h,saludo:s,periodo:_d+' al '+_h,timestamp:new Date().toLocaleString('es')});
         b.textContent='✅ Enviado';alert('✅ Correo enviado a '+_e.para);
       }catch(e){b.textContent='✉ Correo';b.disabled=false;alert('Error: '+(e.text||e.message||JSON.stringify(e)));}
     }
@@ -10363,7 +10436,7 @@ async function distribuirMarcacionesIndividual(desde,hasta,soloUsers){
   const setStatus=(msg,color)=>{if(status){status.textContent=msg;status.style.color=color||'var(--mt)';}};
   let cfg=null;
   try{const s=await get(R(db,EMCFG));if(s.exists())cfg=s.val();}catch(e){/* sigue */}
-  if(!cfg||!cfg.publicKey||!cfg.serviceId||!cfg.templateId){setStatus('⚠ Configura EmailJS en el Panel Administrativo primero.','var(--dn)');return;}
+  if(!cfg||!cfg.flowUrl){setStatus('⚠ Configura el flujo de Power Automate en el Panel Administrativo primero.','var(--dn)');return;}
   setStatus('Generando y enviando correos individuales...','var(--wn)');
   try{
     const summ=await buildSummary(desde,hasta,false);
@@ -10391,13 +10464,7 @@ async function distribuirMarcacionesIndividual(desde,hasta,soloUsers){
       const subject=`Solicitud de pago — ${fmtRangoLargo(desde,hasta)} — Juguetería Westland`;
       const tParams={to_email:correo,cc_email:'',subject,html_content:html,message:html,saludo:'Hola',periodo:desde+' al '+hasta,timestamp:new Date().toLocaleString('es')};
       let sent=false;
-      try{
-        const resp=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json','origin':'https://westland-marcaciones.firebaseapp.com'},body:JSON.stringify({service_id:cfg.serviceId,template_id:cfg.templateId,user_id:cfg.publicKey,template_params:tParams})});
-        if(resp.ok||resp.status===200)sent=true;
-      }catch(fe){/* intentamos con el SDK abajo */}
-      if(!sent&&typeof emailjs!=='undefined'){
-        try{emailjs.init(cfg.publicKey);await emailjs.send(cfg.serviceId,cfg.templateId,tParams);sent=true;}catch(se){console.warn('distribuir individual falló',u.user,se);}
-      }
+      try{await enviarCorreo(cfg,tParams);sent=true;}catch(se){console.warn('distribuir individual falló',u.user,se);}
       if(sent){enviados++;try{await remove(R(db,`${DISTPEND}/${distPendKey(u.user,desde)}`));}catch(qe){}}else fallidos++;
     }
     const partes=[`✅ ${enviados} enviado${enviados!==1?'s':''}`];
@@ -11123,14 +11190,11 @@ document.addEventListener('click',async e=>{
   try{await sendConsolidadoCompletadoEmail(camK,cam,fisEntries,bultosRec,palletsRec);}
   catch(emErr){console.error('No se pudo enviar el correo de consolidado completado',emErr);}
 });
-// Envía el resumen del consolidado completado por correo (EmailJS ya configurado en el
+// Envía el resumen del consolidado completado por correo (flujo de Power Automate ya configurado en el
 // Panel Administrativo — misma cuenta que se usa para los reportes de marcaciones).
 async function sendConsolidadoCompletadoEmail(camK,cam,fisEntries,bultosRec,palletsRec){
-  let cfg=getEJSCfg();
-  if(!cfg||!cfg.serviceId||!cfg.templateId||!cfg.publicKey){
-    try{const s=await get(R(db,EMCFG));if(s.exists())cfg=s.val();}catch(e){}
-  }
-  if(!cfg||!cfg.serviceId||!cfg.templateId||!cfg.publicKey){console.warn('Correo de consolidado completado no enviado: EmailJS no está configurado');return;}
+  const cfg=await cfgCorreo();
+  if(!mailListo(cfg)){console.warn('Correo de consolidado completado no enviado: el flujo de Power Automate no está configurado');return;}
   // El destinatario principal es Armando Alvarado (logística) — Paul Rovira genera el
   // consolidado pero no debe ser juez y parte, así que va solo en copia. También se
   // copia automáticamente el/los correo(s) de tráfico configurados en el Panel
@@ -11178,13 +11242,7 @@ async function sendConsolidadoCompletadoEmail(camK,cam,fisEntries,bultosRec,pall
   const subject=`✅ Consolidado completado — ${cam.agente||'—'} — ${bultosRec} bultos`;
   const tParams={to_email:destino,cc_email:ccList,subject,html_content:html,message:html,saludo:'',periodo:isoD(new Date()),timestamp:new Date().toLocaleString('es')};
   let sent=false;
-  try{
-    const resp=await fetch('https://api.emailjs.com/api/v1.0/email/send',{method:'POST',headers:{'Content-Type':'application/json','origin':'https://westland-marcaciones.firebaseapp.com'},body:JSON.stringify({service_id:cfg.serviceId,template_id:cfg.templateId,user_id:cfg.publicKey,template_params:tParams})});
-    if(resp.ok||resp.status===200)sent=true;
-  }catch(fe){console.warn('REST fallback consolidado:',fe);}
-  if(!sent&&typeof emailjs!=='undefined'){
-    try{emailjs.init(cfg.publicKey);await emailjs.send(cfg.serviceId,cfg.templateId,tParams);sent=true;}catch(se){console.error('EmailJS consolidado falló',se);}
-  }
+  try{await enviarCorreo(cfg,tParams);sent=true;}catch(se){console.error('Correo consolidado falló',se);}
   if(sent){toast('📧 Correo de consolidado enviado a '+destino,'ok',4000);await addLog('Correo consolidado completado enviado a '+destino+' — '+(cam.agente||''));}
   else{console.error('No se pudo enviar el correo de consolidado completado');}
 }
@@ -12550,9 +12608,9 @@ el('btn-acuse-email')?.addEventListener('click',async()=>{
 });
 async function enviarAcusePorCorreo(acuse){
   let cfg=null;
-  try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura EmailJS primero en el Panel Administrativo','err');return;}cfg=s.val();}
-  catch(e){toast('Error al leer configuración de EmailJS','err');return;}
-  if(!cfg.publicKey||!cfg.serviceId||!cfg.templateId){toast('Faltan datos de EmailJS (Panel Administrativo)','err');return;}
+  try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura primero el flujo de Power Automate en el Panel Administrativo','err');return;}cfg=s.val();}
+  catch(e){toast('Error al leer la configuración de correo','err');return;}
+  if(!cfg.flowUrl){toast('Falta la URL del flujo de Power Automate (Panel Administrativo)','err');return;}
   const destinatariosTxt=acuse.destinatarios.map(d=>`${d.nombre}: ${d.cant}`).join(' · ');
   let toEmail=(acuse.emails||'').trim();
   if(!toEmail){
@@ -12564,9 +12622,7 @@ async function enviarAcusePorCorreo(acuse){
   }
   if(!toEmail){toast('No hay correo destino. Escríbelo en el campo de correo antes de emitir, o edítalo aquí.','err');return;}
   try{
-    if(typeof emailjs==='undefined'){toast('EmailJS no está disponible en esta página','err');return;}
-    emailjs.init(cfg.publicKey);
-    await emailjs.send(cfg.serviceId,cfg.templateId,{
+    await enviarCorreo(cfg,{
       to_email:toEmail,subject:'Acuse de recibo de suministro · Folio '+acuse.folio,
       message:`Acuse de recibo de suministro\nFolio: ${acuse.folio}\nÍtem: ${acuse.item}\nTotal: ${acuse.total}\nDestinatarios: ${destinatariosTxt}\nEmitido por: ${acuse.asignadoPorNombre||acuse.asignadoPor}\nFecha: ${new Date(acuse.ts).toLocaleString('es')}`,
       html_content:acuseHTML(acuse),
@@ -12666,9 +12722,9 @@ async function enviarReporteSuministro(){
   const toEmail=(el('log-sumrep-email')?.value||'').trim();
   if(!toEmail){toast('Escribe al menos un correo destino','err');return;}
   let cfg=null;
-  try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura EmailJS primero en el Panel Administrativo','err');return;}cfg=s.val();}
-  catch(e){toast('Error al leer configuración de EmailJS','err');return;}
-  if(!cfg.publicKey||!cfg.serviceId||!cfg.templateId){toast('Faltan datos de EmailJS (Panel Administrativo)','err');return;}
+  try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura primero el flujo de Power Automate en el Panel Administrativo','err');return;}cfg=s.val();}
+  catch(e){toast('Error al leer la configuración de correo','err');return;}
+  if(!cfg.flowUrl){toast('Falta la URL del flujo de Power Automate (Panel Administrativo)','err');return;}
   const umbral=parseFloat(el('log-sumrep-umbral')?.value)||25;
   const filas=seleccionados.map(it=>{
     const nom=it.tamNombre?`${it.nombre} — ${it.tamNombre}`:it.nombre;
@@ -12678,9 +12734,7 @@ async function enviarReporteSuministro(){
     <div style="text-align:center;font-size:12px;color:#555;margin-bottom:14px">Umbral de alerta: ${umbral}% · Generado: ${new Date().toLocaleString('es')}</div>
     <table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#eee"><th>Ítem</th><th>Saldo</th><th>Total histórico</th><th>%</th></tr></thead><tbody>${filas}</tbody></table>`;
   try{
-    if(typeof emailjs==='undefined'){toast('EmailJS no está disponible en esta página','err');return;}
-    emailjs.init(cfg.publicKey);
-    await emailjs.send(cfg.serviceId,cfg.templateId,{
+    await enviarCorreo(cfg,{
       to_email:toEmail,subject:`Reporte de suministro · ${seleccionados.filter(x=>x.pct<=umbral).length} ítem(s) en alerta (≤${umbral}%)`,
       message:`Reporte de suministro. ${seleccionados.length} ítem(s) incluidos.`,
       html_content:html,timestamp:new Date().toLocaleString('es')
