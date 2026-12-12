@@ -1482,6 +1482,10 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
               <button class="btn bp bsm" id="btn-rrhh-enviar-previo" style="width:auto;margin-right:8px">📤 Enviar correo PREVIO</button>
               <button class="btn bg bsm" id="btn-rrhh-enviar-oficial" style="width:auto">📬 Enviar correo OFICIAL</button>
               <div id="rrhh-enviar-status" style="font-size:12px;color:var(--mt);margin-top:8px"></div>
+              <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <button class="btn bg bsm" id="btn-dbx" style="width:auto">🔗 Conectar Dropbox</button>
+                <span id="dbx-estado" style="font-size:11.5px;color:var(--mt)"></span>
+              </div>
             </div>
           </div></div>
 
@@ -5836,11 +5840,86 @@ async function buildRRHHSeguro(desde,hasta,modo){
   return{html,nivel:1};
 }
 
+// MODO ARCHIVO (sin URL de flujo HTTP): descarga un .json con el correo ya armado (to, cc, subject, html).
+// Al subirlo a la carpeta RRHH_CORREOS de SharePoint, el flujo "RRHH - Enviar correo desde archivo" lo lee y lo envía
+// con la cuenta Outlook.com (notificacioneswestland@outlook.com). Nombre: RRHH_EMAIL_{modo}_{desde}_{hasta}_{fechahora}.json
+// ── ☁️ PUENTE DROPBOX (gratis, sin sincronizar nada) ─────────────────────────────────────────────
+// La app sube el .json por internet a la carpeta de la app en Dropbox (Apps/WestlandPuenteJSON). Power Automate
+// (conector Dropbox "Cuando se crea un archivo") lo detecta y dispara el flujo. Se conecta UNA vez por computadora
+// (inicio de sesión OAuth con PKCE; no se usa el "App secret"). Reutilizable: DBX.subir('nombre.json', textoJSON).
+const DBX_KEY='udhdcc2yvnxpqm1';
+const DBX_REDIRECT='https://paulproductions507.github.io/westland-marcaciones/';
+const DBX={
+  _tk:null,_exp:0,
+  refresh(){return localStorage.getItem('dbx_refresh')||'';},
+  conectado(){return !!this.refresh();},
+  _b64u(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');},
+  async conectar(){
+    if(this.conectado()){if(confirm('Dropbox ya está conectado en este equipo.\n\n¿Desconectarlo?')){localStorage.removeItem('dbx_refresh');this._tk=null;this.pintar();}return;}
+    const ab=new Uint8Array(48);crypto.getRandomValues(ab);const ver=this._b64u(ab);
+    localStorage.setItem('dbx_verifier',ver);
+    const ch=this._b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
+    location.href='https://www.dropbox.com/oauth2/authorize?'+new URLSearchParams({client_id:DBX_KEY,response_type:'code',code_challenge:ch,code_challenge_method:'S256',token_access_type:'offline',redirect_uri:DBX_REDIRECT,state:'dbx'});
+  },
+  async _cb(){
+    const q=new URLSearchParams(location.search);
+    if(q.get('state')!=='dbx'||!q.get('code'))return;
+    const ver=localStorage.getItem('dbx_verifier');history.replaceState(null,'',location.pathname);
+    try{
+      const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:q.get('code'),grant_type:'authorization_code',client_id:DBX_KEY,code_verifier:ver||'',redirect_uri:DBX_REDIRECT})});
+      const j=await r.json();if(!j.refresh_token)throw new Error(j.error_description||j.error||'sin token');
+      localStorage.setItem('dbx_refresh',j.refresh_token);localStorage.removeItem('dbx_verifier');
+      this._tk=j.access_token;this._exp=Date.now()+(j.expires_in-60)*1000;
+      toast('✅ Dropbox conectado en este equipo','ok',5000);
+    }catch(e){toast('⛔ No se pudo conectar Dropbox: '+(e.message||e),'err',9000);}
+    this.pintar();
+  },
+  async token(){
+    if(this._tk&&Date.now()<this._exp)return this._tk;
+    const rt=this.refresh();if(!rt)throw new Error('Dropbox no está conectado');
+    const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:rt,client_id:DBX_KEY})});
+    const j=await r.json();
+    if(!j.access_token){if(j.error==='invalid_grant'){localStorage.removeItem('dbx_refresh');this.pintar();}throw new Error(j.error_description||j.error||'sin token');}
+    this._tk=j.access_token;this._exp=Date.now()+(j.expires_in-60)*1000;return this._tk;
+  },
+  async subir(nombre,texto){
+    const t=await this.token();
+    const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Authorization':'Bearer '+t,'Content-Type':'application/octet-stream','Dropbox-API-Arg':JSON.stringify({path:'/'+nombre,mode:'add',autorename:true,mute:true})},body:new Blob([texto],{type:'application/octet-stream'})});
+    if(!r.ok)throw new Error('Dropbox '+r.status+': '+(await r.text()).slice(0,160));
+    return r.json();
+  },
+  pintar(){
+    const e=document.getElementById('dbx-estado'),b=document.getElementById('btn-dbx');if(!e||!b)return;
+    if(this.conectado()){e.textContent='☁️ Conectado: el correo se sube solo a Dropbox';e.style.color='#34d399';b.textContent='🔌 Desconectar Dropbox';}
+    else{e.textContent='Sin conectar: el archivo se descarga y hay que subirlo a mano';e.style.color='var(--mt)';b.textContent='🔗 Conectar Dropbox';}
+  }
+};
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#btn-dbx'))DBX.conectar();});
+setTimeout(()=>{DBX._cb();DBX.pintar();},600);
+setInterval(()=>DBX.pintar(),4000);
+
+// Arma el .json del correo y lo sube a Dropbox (si está conectado) o lo descarga (respaldo). Devuelve 'dropbox' | 'descarga'.
+async function descargarCorreoArchivo(m,tipo,modo,desde,hasta){
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:'Notificaciones Westland',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:tipo||'',modo:modo||''};
+  if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
+  const n=new Date(),z=x=>String(x).padStart(2,'0');
+  const stamp=`${n.getFullYear()}${z(n.getMonth()+1)}${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}`;
+  const nombre=`RRHH_EMAIL_${modo||'previo'}_${desde}_${hasta}_${stamp}.json`;
+  const texto=JSON.stringify(payload);
+  if(DBX.conectado()){
+    try{await DBX.subir(nombre,texto);return 'dropbox';}
+    catch(err){console.warn('Dropbox',err);toast('⚠️ No se pudo subir a Dropbox ('+(err.message||err)+'). Se descarga el archivo.','err',8000);}
+  }
+  const blob=new Blob([texto],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+  return 'descarga';
+}
 async function sendEmailReport(tipo,periodo,cfgOverride){
   let cfg=cfgOverride;
-  if(!cfg||!cfg.flowUrl){try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura primero la URL del flujo de Power Automate','err');return;}cfg={...s.val(),...(cfg||{}),flowUrl:s.val().flowUrl};}catch(e){toast('Error config','err');return;}}
-  if(!cfg.flowUrl){toast('Falta la URL del flujo de Power Automate (Panel Administrativo → Correo automático)','err');return;}
-  toast('Generando y enviando...');
+  if(!cfg||(!cfg.flowUrl&&!cfg.modoArchivo)){try{const s=await get(R(db,EMCFG));if(!s.exists()){toast('Configura primero la URL del flujo de Power Automate','err');return;}cfg={...s.val(),...(cfg||{}),flowUrl:s.val().flowUrl};}catch(e){toast('Error config','err');return;}}
+  if(!cfg.flowUrl&&!cfg.modoArchivo){toast('Falta la URL del flujo de Power Automate (Panel Administrativo → Correo automático)','err');return;}
+  toast(cfg.modoArchivo?'Generando el archivo del correo...':'Generando y enviando...');
   try{
     // Determine date range
     let desde,hasta;
@@ -5893,10 +5972,13 @@ async function sendEmailReport(tipo,periodo,cfgOverride){
     const subject=(tipo==='rrhh'&&cfg.modoRRHH==='oficial')?('Re: '+subjectBase):subjectBase;
     const tParams={to_email:cfg.para,cc_email:cfg.cc||'',subject,html_content:htmlTable,message:htmlTable,saludo:sal,periodo:desde+' al '+hasta,timestamp:new Date().toLocaleString('es')};
     let sent=false;
-    await enviarCorreo(cfg,tParams);sent=true;
+    if(cfg.modoArchivo){cfg._via=await descargarCorreoArchivo(tParams,tipo,cfg.modoRRHH,desde,hasta);sent=true;}
+    else{await enviarCorreo(cfg,tParams);sent=true;}
     if(sent){
       const tag=(tipo==='resumen'||tipo==='semanal'||tipo==='rrhh')&&nivelComp>0?' (comprimido nivel '+nivelComp+' por tamaño)':'';
-      toast('✅ Enviado a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',6000);
+      if(cfg.modoArchivo&&cfg._via==='dropbox')toast('☁️ Subido a Dropbox. En 1–2 min el flujo envía el correo a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',9000);
+      else if(cfg.modoArchivo)toast('📥 Archivo descargado. Súbelo a la carpeta de Dropbox (Apps/WestlandPuenteJSON) y el flujo enviará el correo a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',12000);
+      else toast('✅ Enviado a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',6000);
       await addLog('Correo '+tipo+': '+cfg.para+' '+desde+'→'+hasta+tag);
     }
     else{toast('No se pudo enviar. Verifica el flujo de Power Automate.','err');}
@@ -8768,7 +8850,7 @@ async function enviarRRHH(modo){
   const st=el('rrhh-enviar-status');if(st)st.textContent='Enviando...';
   try{
     let cfg={};try{const s=await get(R(db,EMCFG));cfg=s.exists()?s.val():{};}catch(e){}
-    if(!cfg.flowUrl){toast('Configura primero la URL del flujo de Power Automate (Correo automático)','err');if(st)st.textContent='';return;}
+    if(!cfg.flowUrl)cfg.modoArchivo=true; // sin URL HTTP: descarga el .json para subirlo a SharePoint (dispara el flujo)
     await sendEmailReport('rrhh','custom',{...cfg,para,cc,testDesde:desde,testHasta:hasta,modoRRHH:modo});
   }catch(e){console.error(e);toast('Error al enviar: '+(e.message||e),'err');}
   finally{if(st)st.textContent='';}
