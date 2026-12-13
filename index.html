@@ -4,11 +4,11 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>Westland — Control de Marcaciones</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+<script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
 <!-- PWA -->
 <meta name="theme-color" content="#00252e">
 <meta name="mobile-web-app-capable" content="yes">
@@ -6879,6 +6879,8 @@ let faceModelsLoaded=false,faceStream=null,faceDetectInt=null;
 
 async function ensureFaceModels(){
   if(faceModelsLoaded)return true;
+  for(let i=0;i<75&&typeof faceapi==='undefined';i++)await new Promise(r=>setTimeout(r,200));
+  if(typeof faceapi==='undefined')return false;
   for(const cdn of FACE_CDNS){
     try{
       el('facial-status').textContent='Cargando modelos... ('+cdn.split('/')[2]+')';
@@ -11458,9 +11460,8 @@ function getRecibosFromForm(){
 // (El detalle de equipo/chofer/placa ahora se captura únicamente al consolidar el camión — ver sección "Consolidar recibos de un camión")
 
 // ── EXTRACCIÓN AUTOMÁTICA DE DATOS DESDE PDF DEL RECIBO (autocompletar, siempre revisable) ──
-if(typeof pdfjsLib!=='undefined'){
-  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-}
+function prepPdfJs(){if(typeof pdfjsLib!=='undefined'){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';return true}return false}
+prepPdfJs();
 function extraerDatosRecibo(text){
   const out={};
   let m=text.match(/Recibo\s*No\.?\s*(\d+)/i);
@@ -11581,6 +11582,8 @@ el('log-nv-pdf-input')?.addEventListener('change',async(e)=>{
   if(status)status.textContent='Leyendo PDF...';
   try{
     const buf=await file.arrayBuffer();
+    for(let i=0;i<50&&!prepPdfJs();i++)await new Promise(r=>setTimeout(r,200));
+    if(typeof pdfjsLib==='undefined')throw new Error('No se pudo cargar el lector de PDF (revisa tu internet)');
     const pdf=await pdfjsLib.getDocument({data:buf}).promise;
     let text='';
     for(let p=1;p<=pdf.numPages;p++){
