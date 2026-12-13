@@ -129,7 +129,7 @@ const calc=e=>{let ncl=0;const cams=Object.entries(e.cam||{}).map(([cid,c])=>({c
 // ---- Recepción AUTOMÁTICA: despachos que solo llevan palets de cliente (CL-). Se reciben con el correo .eml en Consultas (pm/{palet}/rcv), no aquí.
 const AUTO={};
 const allPal=e=>Object.values(e.cam||{}).flatMap(c=>Object.entries(c.pal||{}).map(([id,v])=>({id,n:v.n,b:v.b||0,cl:isCl(v.n)})));
-const autoCand=e=>!!(e&&e.desp&&!e.rec&&calc(e).np===0&&allPal(e).some(p=>p.cl));
+const autoCand=e=>!!(e&&e.desp&&!e.rec&&(e.rcv||(calc(e).np===0&&allPal(e).some(p=>p.cl))));
 async function loadAuto(entries){
   const need=entries.filter(([id,e])=>autoCand(e)&&!(id in AUTO));
   await Promise.all(need.map(async([id,e])=>{
@@ -179,7 +179,7 @@ const hmOrb='<svg class="hm-orb" viewBox="0 0 120 120" aria-hidden="true"><circl
 const FXS=[['arc','Media luna','Los iconos salen juntos, suben en arco y caen en su lugar'],['slide','Deslizar','Uno por uno desde la izquierda'],['roll','Rodar','Uno por uno, rodando como rueda'],['drop','Caída con rebote','Caen desde arriba y rebotan'],['zoom','Zoom','Crecen desde el centro, en cascada'],['flip','Giro 3D','Giran como una puerta'],['fan','Abanico','Se abren en abanico'],['none','Sin animación','Entra directo; ideal para equipos lentos']];
 let EMQ=null,CTOK=null;
 async function loadEM(days){EM=(await get(query(R(db,PB+'/emb'),orderByKey(),startAt('e'+(Date.now()-(days||45)*864e5))))).val()||{};return EM}
-const rcvd=()=>Object.values(EM).filter(e=>e.rec).length,pend=()=>Object.values(EM).filter(e=>e.desp&&!e.rec&&calc(e).np>0).length;
+const rcvd=()=>Object.values(EM).filter(e=>e.rec).length,pend=()=>Object.values(EM).filter(e=>e.desp&&!e.rec&&!e.rcv&&calc(e).np>0).length;
 function hmTiles(){return [
   {k:'p',n:'Por recibir',ic:'inbox',sub:'Despachos pendientes',bd:pend()},
   {k:'r',n:'Historial',ic:'hist',sub:'Despachos recibidos'},
@@ -234,7 +234,7 @@ async function list(){ses=sess();if(!ses)return login('La sesión venció. Entra
   for(const k in AUTO)if(!AUTO[k])delete AUTO[k];
   const A=Object.entries(EM);try{await loadAuto(A)}catch(x){}
   const rts=([id,e])=>e.rec?(e.rec.ts||0):((AUTO[id]&&AUTO[id].ts)||0);
-  const P=A.filter(([,e])=>e.desp&&!e.rec&&calc(e).np>0).sort((a,b)=>(b[1].seq||0)-(a[1].seq||0)),Rc=A.filter(([id,e])=>e.rec||AUTO[id]).sort((a,b)=>rts(b)-rts(a));
+  const P=A.filter(([,e])=>e.desp&&!e.rec&&!e.rcv&&calc(e).np>0).sort((a,b)=>(b[1].seq||0)-(a[1].seq||0)),Rc=A.filter(([id,e])=>e.rec||AUTO[id]).sort((a,b)=>rts(b)-rts(a));
   const tt=P.reduce((t,[,e])=>{const c=calc(e);t.p+=c.np;t.b+=c.nb;return t},{p:0,b:0});
   const stat=(n,l)=>`<div><div class="big">${n}</div><div class="lbl">${l}</div></div>`;
   const rowP=([id,e])=>{const c=calc(e),pr=prog(id),m=pr?Object.values(pr.chk||{}).filter(Boolean).length:0;return`<div class="row" data-o="${id}"><div><div class="st">Despacho ${esc(e.num)}</div><div class="ds">${fdt((e.desp&&e.desp.ts)||e.ts)} · ${c.cams.length} camión(es) · ${esc(c.cams.map(k=>k.chofer).filter(Boolean).join(', '))}</div></div><div style="text-align:right"><span class="pill ${m?'p-wn':'p-no'}">${m?`En curso ${m}/${c.np}`:`${c.np} palets`}</span><div class="ds" style="margin-top:4px">${c.nb} bultos</div></div></div>`};

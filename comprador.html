@@ -490,8 +490,8 @@ function pdf(out){
 }
 /* ---------- CORREO con Excel + PDF (los mismos archivos de los botones Excel y PDF) ---------- */
 function mailText(){const v=PL,rc=v.st==='R',st=v.stores||[];
-  const intro=rc?`Les informamos que el despacho ${v.num} fue RECIBIDO en la Bodega CF el ${fdt(v.rts)}${v.rby?' (recibido por '+v.rby+')':''}. Había salido el ${fdt(v.ts)}.`:`Les informamos que el despacho ${v.num} fue despachado el ${fdt(v.ts)} y se encuentra EN TRÁNSITO hacia la Bodega CF.`;
-  const subj=`Lista de empaque ${v.num} · ${rc?'Recibido en Bodega CF':'En tránsito a Bodega CF'} · ${fmt(v.tp)} piezas`;
+  const intro=rc?`Les informamos que el despacho ${v.num} fue RECIBIDO en la Bodega CDF el ${fdt(v.rts)}${v.rby?' (recibido por '+v.rby+')':''}. Había salido el ${fdt(v.ts)}.`:`Les informamos que el despacho ${v.num} fue despachado el ${fdt(v.ts)} y se encuentra EN TRÁNSITO hacia la Bodega CDF.`;
+  const subj=`Lista de empaque ${v.num} · ${rc?'Recibido en Bodega CDF':'En tránsito a Bodega CDF'} · ${fmt(v.tp)} piezas`;
   const body=['Buen día, estimado comprador y equipo:','',intro,'',`Contenido: ${fmt((v.cams||[]).length)} camión(es), ${fmt(v.tb)} bultos y ${fmt(v.tp)} piezas, para ${st.length} tienda(s)/destino(s).`,'','Distribución por tienda:',...st.map(x=>`• ${TL(x.t)}${x.tn?' · '+x.tn:''} — ${fmt(x.pz)} pzas · ${fmt(x.tf)} doc.`),'','Adjuntamos el Excel y el PDF con el detalle por producto.','','Quedamos atentos.','Saludos cordiales,'].join('\n');
   return{subj,body}}
 /* Se abre desde Consultas con #codigo/id/mail: pide un toque (el navegador exige un toque del usuario para compartir archivos) y prepara el correo. */

@@ -4695,6 +4695,38 @@ async function blScanOpen(){
 // El control "faltan bultos" usa contadores diminutos (tfc) leídos una sola vez cuando hace falta.
 const PB='meta_v1/consultas_palets',BULK='meta_v1/consultas_bultos';
 let PM={},EMB={},palOn=false,palOpen=null,PBO={},palOff=null,PMISS={},keepScan=null,scanQ=Promise.resolve();
+/* ---------- RECEPCIÓN AUTOMÁTICA (provisional) ----------
+   Un packing list despachado que nadie ha recibido se marca como RECIBIDO 90 min después de su despacho
+   (recibe: "Recepción automática"). Lo ejecuta cualquier administrador con la app abierta (revisa cada minuto).
+   - Los que ya estaban pendientes al activarse (despachados ANTES de la fecha cfg_autorec/t0) quedan con sc:1 =
+     "sin correo": no deben generar ningún correo de recibido.
+   - Los despachados después NO llevan sc, para que el envío automático de correos (siguiente fase) sí los notifique.
+   - Se omiten los despachos que solo llevan palets de cliente (CL-): esos se reciben con el correo .eml. */
+const AUTOREC_MIN=90;let AUTOREC_T0=null,AUTOREC_BUSY=false;
+async function autoRecibir(){
+  if(AUTOREC_BUSY||!ISADM||!USER)return;AUTOREC_BUSY=true;
+  try{
+    const now=Date.now();
+    const due=Object.entries(EMB).filter(([id,e])=>{
+      if(!e||!e.desp||!e.desp.ts||e.rcv||e.rec||now-e.desp.ts<AUTOREC_MIN*60000)return false;
+      if(cmpRc(e,true)!==null)return false;               // ya recibido, o aún sin datos de sus palets
+      const ps=embCalc(e).cams.flatMap(c=>c.pals);
+      return !ps.length||!ps.every(pl=>(PM[pl.id]||PMX[pl.id]||{}).cl);   // solo-cliente se recibe por .eml
+    });
+    if(!due.length)return;
+    if(AUTOREC_T0===null){const r=await runTransaction(R(db,`${PB}/cfg_autorec`),c=>c||{t0:Date.now(),by:USER});AUTOREC_T0=((r.snapshot&&r.snapshot.val())||{}).t0||Date.now()}
+    let n=0;
+    for(const [id,e] of due){
+      const rcv={ts:e.desp.ts+AUTOREC_MIN*60000,by:'Recepción automática',auto:1};
+      if(e.desp.ts<AUTOREC_T0)rcv.sc=1;
+      await update(R(db,`${PB}/emb/${id}`),{rcv});n++;
+      for(let i=0;i<20&&!(EMB[id]&&EMB[id].rcv);i++)await new Promise(r=>setTimeout(r,250));
+      if(EMB[id]&&EMB[id].cmp)await cmpPublish(id,true);   // el portal del comprador pasa a RECIBIDO
+    }
+    if(n)toast('📥 Recepción automática: '+n+' packing list marcado(s) como recibido(s)');
+  }catch(err){console.warn('autoRecibir',err)}finally{AUTOREC_BUSY=false}
+}
+setTimeout(autoRecibir,15000);setInterval(autoRecibir,60000);
 const DSC={},embOpenSet=new Set();
 // PM solo escucha los palets de las últimas 2 semanas. Un packing list puede llevar palets más viejos: sin leerlos nunca se vería como "Recibido" y se quedaría en Despachado/en tránsito.
 const PMX={},PMXF={};let pmxBusy=false;
@@ -4975,7 +5007,7 @@ async function cmpMsg(id){const e=EMB[id];if(!e||!e.desp)return;const c=embCalc(
   const P={Transferencia:['transferencia','transferencias','a tiendas'],Proforma:['proforma','proformas','de clientes'],'Movimiento interno':['movimiento interno','movimientos internos','entre bodegas']};
   const tp={};c.tf.forEach(a=>{const k=docTipo(a),o=tp[k]=tp[k]||{n:0,b:0,pz:0};o.n++;o.b+=a.b;o.pz+=a.pz});
   const cli=c.tf.filter(a=>a.cn&&(a.cl||a.t==='CRISTAL')).map(a=>`${a.cn}${a.tr?' (proforma '+String(a.tr).replace(/\s+/g,'')+')':''} · ${fmt(a.pz)} pzas`);
-  const intro=rec?`Les informamos que el despacho ${e.num} fue RECIBIDO en la Bodega CF el ${day(rc.ts||e.desp.ts)}${rc.by?' (recibido por '+rc.by+')':''}. Había salido el ${day(e.desp.ts)}.`:`Les informamos que el despacho ${e.num} fue despachado el ${day(e.desp.ts)} y se encuentra EN TRÁNSITO hacia la Bodega CF.`;
+  const intro=rec?`Les informamos que el despacho ${e.num} fue RECIBIDO en la Bodega CDF el ${day(rc.ts||e.desp.ts)}${rc.by?' (recibido por '+rc.by+')':''}. Había salido el ${day(e.desp.ts)}.`:`Les informamos que el despacho ${e.num} fue despachado el ${day(e.desp.ts)} y se encuentra EN TRÁNSITO hacia la Bodega CDF.`;
   const res=`Contenido: ${c.cams.length} camión(es), ${c.np} palets, ${fmt(c.tb)} bultos y ${fmt(c.tp)} piezas, para ${c.st.length} tienda(s)/destino(s).`;
   const tiendas=c.st.map(s=>`${LN(s.t)} — ${fmt(s.pz)} pzas · ${fmt(s.b)} bultos`);
   const tipos=Object.entries(tp).map(([k,o])=>`${o.n} ${(P[k]||[k,k])[o.n===1?0:1]} ${(P[k]||['','',''])[2]} — ${fmt(o.pz)} pzas · ${fmt(o.b)} bultos`.replace('  ',' '));
@@ -4983,7 +5015,7 @@ async function cmpMsg(id){const e=EMB[id];if(!e||!e.desp)return;const c=embCalc(
   const cierre=link?`Pueden consultar el detalle por producto en el portal: ${link}`:'';
   const adj=link?'En el portal pueden descargar el Excel y el PDF con el detalle por producto (botón Exportar).':'Adjunto encontrarán el Excel con el detalle por producto.';
   const firma=`Quedamos atentos.\nSaludos cordiales,\n${NAME||''}`.trim();
-  const subj=`Despacho ${e.num} · ${rec?'Recibido en Bodega CF':'En tránsito a Bodega CF'} · ${fmt(c.tb)} bultos · ${fmt(c.tp)} piezas`;
+  const subj=`Despacho ${e.num} · ${rec?'Recibido en Bodega CDF':'En tránsito a Bodega CDF'} · ${fmt(c.tb)} bultos · ${fmt(c.tp)} piezas`;
   const plain=['Buen día, estimado comprador y equipo:','',intro,'',res,'','Distribución por tienda:',...tiendas.map(x=>'• '+x),'','Por tipo de documento:',...tipos.map(x=>'• '+x),...(cliS.length?['','Clientes (Cristal):',...cliS.map(x=>'• '+x)]:[]),'',adj,...(cierre?['',cierre]:[]),'',firma].join('\n');
   const ul=a=>`<ul style="margin:4px 0 10px 18px;padding:0">${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
   const html=`<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1c2b36"><p>Buen día, estimado comprador y equipo:</p><p>${esc(intro)}</p><p>${esc(res)}</p><p><b>Distribución por tienda:</b></p>${ul(tiendas)}<p><b>Por tipo de documento:</b></p>${ul(tipos)}${cliS.length?`<p><b>Clientes (Cristal):</b></p>${ul(cliS)}`:''}<p>${esc(adj)}</p>${cierre?`<p>Pueden consultar el detalle por producto en el portal: <a href="${esc(link)}">${esc(link)}</a></p>`:''}<p>Quedamos atentos.<br>Saludos cordiales,<br>${esc(NAME||'')}</p></div>`;
@@ -5345,7 +5377,7 @@ $('palwrap').addEventListener('click',async e=>{
   const c1=e.target.closest('[data-cmpone]');if(c1){e.stopPropagation();c1.disabled=true;if(await cmpPublish(c1.dataset.cmpone))toast('✅ Publicado en el portal del comprador');renderPal();return}
   const cg=e.target.closest('[data-cmpgrp]');if(cg){cmpGroup(cg.dataset.cmpgrp);return}
   const exl=e.target.closest('[data-exl]');if(exl){e.stopPropagation();embExcelShare(exl.dataset.exl,true);return}
-  const rcvb=e.target.closest('[data-ercv]');if(rcvb){e.stopPropagation();const id=rcvb.dataset.ercv,x=EMB[id];if(!x||!confirm(`¿Marcar ${x.num} como RECIBIDO?\n\nSolo hazlo si la mercancía ya llegó a la Bodega CF aunque la recepción no haya cerrado todos sus palets.`))return;
+  const rcvb=e.target.closest('[data-ercv]');if(rcvb){e.stopPropagation();const id=rcvb.dataset.ercv,x=EMB[id];if(!x||!confirm(`¿Marcar ${x.num} como RECIBIDO?\n\nSolo hazlo si la mercancía ya llegó a la Bodega CDF aunque la recepción no haya cerrado todos sus palets.`))return;
     try{await update(R(db,`${PB}/emb/${id}`),{rcv:{ts:Date.now(),by:NAME||USER,man:1}});toast('📥 '+x.num+' marcado como recibido')}catch(err){toast('Error: '+(err.code||err.message))}return}
   const cmg=e.target.closest('[data-cmsg]');if(cmg){e.stopPropagation();cmpMsg(cmg.dataset.cmsg);return}
   const ptk=e.target.closest('[data-ptk]');if(ptk){pklTab=ptk.dataset.ptk;pklSel=null;renderPal();return}
