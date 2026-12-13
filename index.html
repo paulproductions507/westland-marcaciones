@@ -1484,6 +1484,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
               <div id="rrhh-enviar-status" style="font-size:12px;color:var(--mt);margin-top:8px"></div>
               <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <button class="btn bg bsm" id="btn-dbx" style="width:auto">🔗 Conectar Dropbox</button>
+                <button class="btn bg bsm" id="btn-dbx-nube" style="width:auto;display:none">☁️ Compartir con todos</button>
                 <span id="dbx-estado" style="font-size:11.5px;color:var(--mt)"></span>
               </div>
             </div>
@@ -5752,52 +5753,83 @@ async function buildSemanalSeguro(desde,hasta){
 // celda (deja solo ✅/Ausente + monto + descuento) si el HTML no cabe bajo el límite de EmailJS.
 // Monto con separador de miles: 1034.7 → 1,034.70
 function moneyRRHH(n){return Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+// Fecha larga con día: "lunes 7 de diciembre de 2026"
+function fmtFechaCompleta(iso){
+  const d=new Date(iso+'T00:00:00');if(isNaN(d))return iso;
+  return `${DIA_LARGO[d.getDay()].toLowerCase()} ${d.getDate()} de ${MES_COMPLETO[d.getMonth()]} de ${d.getFullYear()}`;
+}
+function fmtFechaLarga(iso){
+  const d=new Date(iso+'T00:00:00');if(isNaN(d))return iso;
+  return `${d.getDate()} de ${MES_COMPLETO[d.getMonth()]} de ${d.getFullYear()}`;
+}
 async function buildEmailRRHH(desde,hasta,nivel,modo){
   nivel=nivel||0;modo=modo||'previo';
   const data=modo==='oficial'?await buildRRHHDataOficial(desde,hasta):await buildRRHHDataConFinde(desde,hasta);
   const emerg=data.emerg||await loadEmergenciasRango(desde,hasta);
   const css=`<style>
     .rt{border-collapse:collapse;width:100%;font-family:Arial,Helvetica,sans-serif}
-    .rt th{background:#00313C;color:#fff;padding:6px 5px;font-size:11px;border:1px solid #00313C;text-align:center}
+    .rt td,.rt th{box-sizing:border-box}
+    .rt th{background:#00313C;color:#fff;padding:9px 6px;font-size:12px;border:1px solid #00313C;text-align:center;vertical-align:middle}
     .rt th.emp{text-align:left}
-    .rt td{padding:5px;border:1px solid #ccc;font-size:11px;text-align:center;vertical-align:top}
-    .rt td.emp{text-align:left;font-weight:700;background:#f5f8f9}
-    .rt td.emp,.rt th.emp{min-width:130px}
+    .rt td{padding:7px 6px;border:1px solid #d5dde0;font-size:12px;text-align:center;vertical-align:middle;min-width:76px}
+    .rt td.emp{text-align:left;font-weight:700;background:#f5f8f9;font-size:13px}
+    .rt td.emp,.rt th.emp{min-width:140px}
     .rt td.ced,.rt th.ced{min-width:110px;white-space:nowrap}
+    .rt td.dsc,.rt th.dsc{min-width:110px}
+    .rt td.tot,.rt th.tot{min-width:130px}
     .rt .sub{font-size:10px;color:#888;font-weight:400}
+    .rt .h{font-size:12px;color:#33444a;font-weight:700;white-space:nowrap}
+    .rt .m{font-size:14px;color:#00313C;font-weight:800;margin-top:2px}
     .rt .ok{color:#007a5e;font-weight:700}
-    .rt .abs{color:#cc3333;font-size:10px}
-    .rt .desc{color:#cc3333;font-size:10px;font-weight:700}
-    .rt tr.tot td{background:#d0f0e8;font-weight:800;color:#00313C}
+    .rt .abs{color:#cc3333;font-size:12px;font-weight:700}
+    .rt .band{margin-top:5px;padding:3px 4px;background:#fdecec;border-top:1px dashed #e0a0a0;color:#cc3333;font-size:10.5px;font-weight:700;white-space:nowrap}
+    .rt .desc{color:#cc3333;font-size:12px;font-weight:700}
+    .rt tr.alt td{background:#fafcfc}
+    .rt tr.alt td.emp{background:#f0f5f6}
+    .rt tr.ft td{background:#d0f0e8;font-weight:800;color:#00313C;font-size:13px;border-top:2px solid #00313C}
   </style>`;
+  const tituloTotal=modo==='oficial'?'Total a pagar':'Total presupuestado';
   let thDias=`<th class="emp">Colaborador</th><th class="ced">Cédula</th>`;
   data.diasVis.forEach(({d,etq})=>{thDias+=`<th>${etq}<br><span style="font-weight:400;font-size:10px">${d.getDate()}/${d.getMonth()+1}</span>${emerg[isoD(d)]?'<br><span style="font-weight:700;font-size:9px;color:#ffd27a">🚨 '+emergTipoCorto(emerg,isoD(d))+'</span>':''}</th>`;});
-  thDias+=`<th style="background:#005570">Total</th>`;
+  thDias+=`<th class="dsc" style="background:#7a2d2d;border-color:#7a2d2d">Posibles<br>descuentos</th><th class="tot" style="background:#005570;border-color:#005570;font-size:13px">${tituloTotal}</th>`;
+  // Celda ordenada: arriba horas + check, abajo el monto, y (si hay) una franja con el descuento del día
+  const celda=(l1,l2,extra)=>`<td><div class="h">${l1}</div><div class="m">${l2}</div>${extra||''}</td>`;
   const totalPorDia=data.diasVis.map(()=>({monto:0,desc:0}));
-  let rows='';
+  let rows='',idx=0;
   data.filas.forEach(f=>{
     let tds=`<td class="emp">${f.nombre}<br><span class="sub">${f.user}</span>${emergSRTag(emerg,f.user,true)}</td><td class="ced">${f.cedula||'—'}</td>`;
     f.dias.forEach((dd,vi)=>{
-      // En el correo a RRHH el pago base se muestra igual que un día completo (✅ + monto)
-      if(dd.tipo==='fijo'){totalPorDia[vi].monto+=dd.monto;tds+=`<td><span class="ok">✅</span><br>${nivel>=1?'':'8.00h · '}$${moneyRRHH(dd.monto)}</td>`;return;}
-      if(dd.tipo==='otraPlanilla'){tds+=`<td style="color:#6b3fa0;font-size:11px;font-weight:800">${escHtml(dd.nombre||'GPH')}</td>`;return;}
-      if(dd.tipo==='feriado'){tds+=`<td style="color:#b36b00;font-size:10px;font-weight:700">🎉 Feriado</td>`;return;}
-      if(dd.tipo==='diaLibre'){tds+=`<td style="color:#0b6e99;font-size:10px;font-weight:700">🏖 Libre</td>`;return;}
+      if(dd.tipo==='fijo'){totalPorDia[vi].monto+=dd.monto;tds+=celda(`${nivel>=1?'':'8.00h '}<span class="ok">✅</span>`,'$'+moneyRRHH(dd.monto));return;}
+      if(dd.tipo==='otraPlanilla'){tds+=`<td style="color:#6b3fa0;font-size:12px;font-weight:800">${escHtml(dd.nombre||'GPH')}</td>`;return;}
+      if(dd.tipo==='feriado'){tds+=`<td style="color:#b36b00;font-size:11px;font-weight:700">🎉 Feriado</td>`;return;}
+      if(dd.tipo==='diaLibre'){tds+=`<td style="color:#0b6e99;font-size:11px;font-weight:700">🏖 Libre</td>`;return;}
       if(dd.tipo==='ausente'){tds+=`<td class="abs">Ausente</td>`;return;}
       if(dd.tipo==='libre'){tds+=`<td style="color:#999">—</td>`;return;}
-      if(dd.tipo==='manual'){totalPorDia[vi].monto+=dd.monto;tds+=`<td><span class="ok">✅</span><br>${nivel>=1?'':dd.horas.toFixed(2)+'h · '}$${moneyRRHH(dd.monto)}${dpCeldaHtml(dd,true)}</td>`;return;}
+      if(dd.tipo==='manual'){totalPorDia[vi].monto+=dd.monto;tds+=celda(`${nivel>=1?'':dd.horas.toFixed(2)+'h '}<span class="ok">✅</span>`,'$'+moneyRRHH(dd.monto),dpCeldaHtml(dd,true));return;}
       totalPorDia[vi].monto+=dd.monto;totalPorDia[vi].desc+=dd.descuento;
-      const chk=dd.tipo==='completo'?'✅':'⏳ '+dd.cnt+'/4';
-      const horasLine=nivel>=1?'':`${dd.horas.toFixed(2)}h · `;
-      tds+=`<td><span class="${dd.tipo==='completo'?'ok':''}">${chk}</span><br>${horasLine}$${moneyRRHH(dd.monto)}${dd.descuento>0?`<br><span class="desc">-$${moneyRRHH(dd.descuento)}</span>`:''}${dpCeldaHtml(dd,true)}</td>`;
+      const chk=dd.tipo==='completo'?'<span class="ok">✅</span>':'⏳ '+dd.cnt+'/4';
+      const banda=(dd.descuento>0?`<div class="band">Descuento −$${moneyRRHH(dd.descuento)}</div>`:'')+dpCeldaHtml(dd,true);
+      tds+=celda(`${nivel>=1?'':dd.horas.toFixed(2)+'h '}${chk}`,'$'+moneyRRHH(dd.monto),banda);
     });
-    tds+=`<td><strong>$${moneyRRHH(f.totalUsuario)}</strong>${f.descUsuario>0?`<br><span class="desc">-$${moneyRRHH(f.descUsuario)}</span>`:''}${dpUsuarioHtml(f,true)}</td>`;
-    rows+=`<tr>${tds}</tr>`;
+    // Columna "Posibles descuentos": suma del colaborador (vacía si no tiene)
+    let dsc='';
+    if(f.descUsuario>0)dsc+=`<div class="desc">−$${moneyRRHH(f.descUsuario)}</div>`;
+    dsc+=dpUsuarioHtml(f,true);
+    tds+=`<td class="dsc">${dsc}</td>`;
+    tds+=`<td class="tot" style="background:#eaf7f2"><span style="font-size:16px;font-weight:800;color:#00313C">$${moneyRRHH(f.totalUsuario)}</span></td>`;
+    rows+=`<tr${idx%2?' class="alt"':''}>${tds}</tr>`;idx++;
   });
-  let totRow=`<tr class="tot"><td colspan="2">TOTAL GLOBAL</td>`;
-  totalPorDia.forEach((t,vi)=>{totRow+=`<td>$${moneyRRHH(t.monto)}${t.desc>0?`<br><span class="desc">-$${moneyRRHH(t.desc)}</span>`:''}${data.dpPorDia&&data.dpPorDia[vi]>0?`<br><span style="color:#b36b00;font-size:10px">🚨 Posible: -$${moneyRRHH(data.dpPorDia[vi])}</span>`:''}</td>`;});
-  totRow+=`<td>$${moneyRRHH(data.totalGlobal)}${data.descGlobal>0?`<br><span class="desc">-$${moneyRRHH(data.descGlobal)}</span>`:''}${data.dpGlobal>0?`<br><span style="color:#b36b00;font-size:10px">🚨 Posible desc.: -$${moneyRRHH(data.dpGlobal)}</span><br><span style="font-size:10px;color:#555;font-weight:400">Si se aplica: $${moneyRRHH(+(data.totalGlobal-data.dpGlobal).toFixed(2))}</span>`:''}</td></tr>`;
-  const tabla=data.filas.length?`<div style="overflow-x:auto"><table class="rt"><thead><tr>${thDias}</tr></thead><tbody>${rows}</tbody><tfoot>${totRow}</tfoot></table></div>`:'<p style="color:#cc3333">Sin marcaciones registradas para este período.</p>';
+  // Fila de totales: "N colaboradores" bajo Colaborador y "TOTAL GLOBAL" bajo Cédula
+  const nCol=data.filas.length;
+  let totRow=`<tr class="ft"><td style="text-align:left">${nCol} colaborador${nCol!==1?'es':''}</td><td>TOTAL GLOBAL</td>`;
+  totalPorDia.forEach((t,vi)=>{totRow+=`<td>$${moneyRRHH(t.monto)}${data.dpPorDia&&data.dpPorDia[vi]>0?`<br><span style="color:#b36b00;font-size:10px;font-weight:700">🚨 Posible: −$${moneyRRHH(data.dpPorDia[vi])}</span>`:''}</td>`;});
+  let dscG='';
+  if(data.descGlobal>0)dscG+=`<div style="color:#cc3333;font-size:13px">−$${moneyRRHH(data.descGlobal)}</div>`;
+  if(data.dpGlobal>0)dscG+=`<div style="color:#b36b00;font-size:10px;font-weight:700">🚨 Posible: −$${moneyRRHH(data.dpGlobal)}</div>`;
+  totRow+=`<td class="dsc">${dscG}</td>`;
+  totRow+=`<td class="tot" style="font-size:17px">$${moneyRRHH(data.totalGlobal)}${data.dpGlobal>0?`<br><span style="font-size:10px;color:#555;font-weight:400">Si se aplica el posible desc.: $${moneyRRHH(+(data.totalGlobal-data.dpGlobal).toFixed(2))}</span>`:''}</td></tr>`;
+  const notaDesc=`<p style="font-size:11px;color:#666;margin:8px 2px 0 2px;line-height:1.5">• Los montos de la columna <strong>${tituloTotal}</strong> ya tienen restados los descuentos en rojo; no hay que descontarlos de nuevo.<br>• <span style="color:#b36b00;font-weight:700">🚨 Posible</span>: descuento aún por confirmar; no está restado del total.</p>`;
+  const tabla=data.filas.length?`<div style="overflow-x:auto"><div style="border:1px solid #00313C;border-radius:12px;overflow:hidden;min-width:1040px"><table class="rt"><thead><tr>${thDias}</tr></thead><tbody>${rows}</tbody><tfoot>${totRow}</tfoot></table></div></div>${notaDesc}`:'<p style="color:#cc3333">Sin marcaciones registradas para este período.</p>';
   let cruceHtml='';
   if(modo==='oficial'){
     const dias=await buildCruceDias();
@@ -5817,18 +5849,19 @@ async function buildEmailRRHH(desde,hasta,nivel,modo){
       </div>`;
     }
   }
-  const sal=getSaludo();
-  const tituloModo=modo==='oficial'?'Confirmación oficial':'Reporte preliminar';
-  return`<div style="font-family:Arial,Helvetica,sans-serif;color:#022;max-width:900px">
+  const rango=`<strong>${fmtFechaCompleta(desde)}</strong> al <strong>${fmtFechaCompleta(hasta)}</strong>`;
+  const intro=modo==='oficial'?'Adjunto la <strong>confirmación oficial</strong> de asistencia correspondiente al período del '+rango+'.':'Adjunto el <strong>reporte preliminar</strong> de asistencia correspondiente al período del '+rango+'.';
+  const aviso=modo==='oficial'?'Este correo confirma la asistencia con datos ya definitivos.':'Este correo es un adelanto (incluye viernes, sábado y domingo); la confirmación oficial llegará el domingo.';
+  return`<div style="font-family:Arial,Helvetica,sans-serif;color:#022;max-width:1120px">
     ${css}
-    <h2 style="color:#00313C;margin:0 0 12px 0">Asistencia RRHH — Dpto. Juguetería Westland · Nivel 300</h2>
-    <p style="font-size:14px;margin:0 0 8px 0">${sal},</p>
-    <p style="font-size:13px;color:#555;margin:0 0 4px 0"><strong>${tituloModo}</strong> — período <strong>${desde}</strong> al <strong>${hasta}</strong>.</p>
-    ${modo==='oficial'?'<p style="font-size:12px;color:#888;margin:0 0 10px 0">Este correo confirma la asistencia con datos ya definitivos.</p>':'<p style="font-size:12px;color:#888;margin:0 0 10px 0">Este correo es un adelanto (incluye viernes, sábado y domingo); la confirmación oficial llegará el domingo.</p>'}
+    <h2 style="color:#00313C;margin:0 0 14px 0">Asistencia RRHH — Dpto. Juguetería Westland · Nivel 300</h2>
+    <p style="font-size:15px;margin:0 0 8px 0">Estimados,</p>
+    <p style="font-size:14px;color:#333;margin:0 0 10px 0;line-height:1.5">${intro}</p>
+    <p style="font-size:15px;font-weight:700;color:#00313C;margin:0 0 14px 0;padding:8px 12px;background:#f1f6f7;border-left:4px solid #00313C;border-radius:4px">${aviso}</p>
     ${emergBannerHtml(emerg,'rrhh','email')}
     ${cruceHtml}
     ${tabla}
-    <p style="margin-top:14px;border-top:2px solid #00313C;padding-top:8px;color:#00313C;font-size:12px;font-weight:700">Planilla Camarón — Juguetería Westland · Nivel 300 · ${new Date().toLocaleString('es')}</p>
+    <p style="margin-top:16px;border-top:2px solid #00313C;padding-top:8px;color:#00313C;font-size:12px;font-weight:700">Planilla Camarón — Juguetería Westland · Nivel 300 · ${new Date().toLocaleString('es')}</p>
   </div>`;
 }
 async function buildRRHHSeguro(desde,hasta,modo){
@@ -5850,12 +5883,36 @@ async function buildRRHHSeguro(desde,hasta,modo){
 const DBX_KEY='udhdcc2yvnxpqm1';
 const DBX_REDIRECT='https://paulproductions507.github.io/westland-marcaciones/';
 const DBX={
-  _tk:null,_exp:0,
-  refresh(){return localStorage.getItem('dbx_refresh')||'';},
+  _tk:null,_exp:0,_central:'',_centralFor:null,
+  // La conexión puede estar en este equipo (localStorage) o compartida en la nube (Firebase: meta_v1/dropbox_central).
+  local(){return !!localStorage.getItem('dbx_refresh');},
+  refresh(){return localStorage.getItem('dbx_refresh')||this._central||'';},
   conectado(){return !!this.refresh();},
+  async asegurarCentral(){
+    if(!CU||this._centralFor===CU)return;this._centralFor=CU;
+    try{const sn=await get(R(db,`${META}/dropbox_central`));this._central=(sn.exists()&&sn.val().refresh)?sn.val().refresh:'';}
+    catch(e){this._central='';console.warn('Dropbox nube',e);}
+    this.pintar();
+  },
+  async nubeClick(){
+    if(!ADMINS.includes(CU)){toast('Solo un administrador puede hacer esto','err');return;}
+    try{
+      if(this._central){
+        if(!confirm('Quitar la conexión compartida de la nube?\n\nLos demás usuarios ya no podrán enviar correos por Dropbox hasta que se vuelva a compartir.'))return;
+        await set(R(db,`${META}/dropbox_central`),null);this._central='';toast('Conexión quitada de la nube','ok');await addLog('Dropbox: conexión compartida QUITADA de la nube (por '+CU+')');
+      }else{
+        if(!this.local()){toast('Primero conecta Dropbox en este equipo','err');return;}
+        if(!confirm('Compartir la conexión de Dropbox con todos los usuarios de la app?\n\nCualquier usuario con sesión podrá enviar correos (desde teléfono o computadora) sin conectar nada. Quedará registrado quién envía cada correo.'))return;
+        await set(R(db,`${META}/dropbox_central`),{refresh:localStorage.getItem('dbx_refresh'),por:CU,ts:Date.now()});
+        this._central=localStorage.getItem('dbx_refresh');toast('☁️ Conexión compartida con todos los usuarios','ok',5000);await addLog('Dropbox: conexión compartida en la nube (por '+CU+')');
+      }
+    }catch(e){toast('⛔ No se pudo: '+(e.message||e)+' — revisa las reglas de Firebase','err',9000);}
+    this.pintar();
+  },
   _b64u(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');},
   async conectar(){
-    if(this.conectado()){if(confirm('Dropbox ya está conectado en este equipo.\n\n¿Desconectarlo?')){localStorage.removeItem('dbx_refresh');this._tk=null;this.pintar();}return;}
+    if(this.local()){if(confirm('Dropbox ya está conectado en este equipo.\n\n¿Desconectarlo de este equipo?')){localStorage.removeItem('dbx_refresh');this._tk=null;this.pintar();}return;}
+    if(this._central&&!confirm('Ya hay una conexión compartida en la nube y funciona en cualquier equipo.\n\n¿Conectar Dropbox de nuevo en este equipo de todas formas?'))return;
     const ab=new Uint8Array(48);crypto.getRandomValues(ab);const ver=this._b64u(ab);
     localStorage.setItem('dbx_verifier',ver);
     const ch=this._b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
@@ -5879,7 +5936,7 @@ const DBX={
     const rt=this.refresh();if(!rt)throw new Error('Dropbox no está conectado');
     const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:rt,client_id:DBX_KEY})});
     const j=await r.json();
-    if(!j.access_token){if(j.error==='invalid_grant'){localStorage.removeItem('dbx_refresh');this.pintar();}throw new Error(j.error_description||j.error||'sin token');}
+    if(!j.access_token){if(j.error==='invalid_grant'){if(this.local())localStorage.removeItem('dbx_refresh');else this._central='';this._tk=null;this.pintar();}throw new Error(j.error_description||j.error||'sin token');}
     this._tk=j.access_token;this._exp=Date.now()+(j.expires_in-60)*1000;return this._tk;
   },
   async subir(nombre,texto){
@@ -5889,23 +5946,30 @@ const DBX={
     return r.json();
   },
   pintar(){
-    const e=document.getElementById('dbx-estado'),b=document.getElementById('btn-dbx');if(!e||!b)return;
-    if(this.conectado()){e.textContent='☁️ Conectado: el correo se sube solo a Dropbox';e.style.color='#34d399';b.textContent='🔌 Desconectar Dropbox';}
-    else{e.textContent='Sin conectar: el archivo se descarga y hay que subirlo a mano';e.style.color='var(--mt)';b.textContent='🔗 Conectar Dropbox';}
+    const e=document.getElementById('dbx-estado'),b=document.getElementById('btn-dbx'),bn=document.getElementById('btn-dbx-nube');if(!e||!b)return;
+    this.asegurarCentral();
+    const loc=this.local(),cen=!!this._central;
+    if(loc&&cen){e.textContent='☁️ Conectado en este equipo y compartido con todos los usuarios';e.style.color='#34d399';}
+    else if(loc){e.textContent='☁️ Conectado solo en este equipo';e.style.color='#34d399';}
+    else if(cen){e.textContent='☁️ Conectado desde la nube: funciona en cualquier equipo';e.style.color='#34d399';}
+    else{e.textContent='Sin conectar: el archivo se descarga y hay que subirlo a mano';e.style.color='var(--mt)';}
+    b.textContent=loc?'🔌 Desconectar de este equipo':'🔗 Conectar Dropbox';
+    if(bn){const adm=typeof CU!=='undefined'&&ADMINS.includes(CU);bn.style.display=(adm&&(cen||loc))?'':'none';bn.textContent=cen?'🗑 Quitar de la nube':'☁️ Compartir con todos';}
   }
 };
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#btn-dbx'))DBX.conectar();});
+document.addEventListener('click',e=>{if(!e.target.closest)return;if(e.target.closest('#btn-dbx-nube'))DBX.nubeClick();else if(e.target.closest('#btn-dbx'))DBX.conectar();});
 setTimeout(()=>{DBX._cb();DBX.pintar();},600);
 setInterval(()=>DBX.pintar(),4000);
 
 // Arma el .json del correo y lo sube a Dropbox (si está conectado) o lo descarga (respaldo). Devuelve 'dropbox' | 'descarga'.
 async function descargarCorreoArchivo(m,tipo,modo,desde,hasta){
-  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:'Notificaciones Westland',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:tipo||'',modo:modo||''};
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:'Notificaciones Westland',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:tipo||'',modo:modo||'',por:CU||''};
   if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
   const n=new Date(),z=x=>String(x).padStart(2,'0');
   const stamp=`${n.getFullYear()}${z(n.getMonth()+1)}${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}`;
   const nombre=`RRHH_EMAIL_${modo||'previo'}_${desde}_${hasta}_${stamp}.json`;
   const texto=JSON.stringify(payload);
+  await DBX.asegurarCentral();
   if(DBX.conectado()){
     try{await DBX.subir(nombre,texto);return 'dropbox';}
     catch(err){console.warn('Dropbox',err);toast('⚠️ No se pudo subir a Dropbox ('+(err.message||err)+'). Se descarga el archivo.','err',8000);}
@@ -5968,7 +6032,7 @@ async function sendEmailReport(tipo,periodo,cfgOverride){
     // Mismo asunto base en Previo y Oficial (con "Re:" en el Oficial) para que Gmail/Outlook
     // agrupen ambos correos en la misma conversación — el flujo no fija cabeceras
     // In-Reply-To/References, así que esto es lo más cercano a "responder sobre el mismo correo".
-    const subjectBase=(tipo==='rrhh'?'Asistencia RRHH Dpto. Juguetería Westland Nivel 300 · ':'Marcaciones Dpto. Juguetería Westland Nivel 300 · ')+desde+' al '+hasta;
+    const subjectBase=tipo==='rrhh'?('Asistencia RRHH Dpto. Juguetería Westland Nivel 300 · '+fmtFechaLarga(desde)+' al '+fmtFechaLarga(hasta)):('Marcaciones Dpto. Juguetería Westland Nivel 300 · '+desde+' al '+hasta);
     const subject=(tipo==='rrhh'&&cfg.modoRRHH==='oficial')?('Re: '+subjectBase):subjectBase;
     const tParams={to_email:cfg.para,cc_email:cfg.cc||'',subject,html_content:htmlTable,message:htmlTable,saludo:sal,periodo:desde+' al '+hasta,timestamp:new Date().toLocaleString('es')};
     let sent=false;
