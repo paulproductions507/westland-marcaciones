@@ -3820,6 +3820,42 @@ function dpUsuarioHtml(f,em){
   const net=+(f.totalUsuario-f.dpUsuario).toFixed(2);
   return `<div style="color:${em?'#b36b00':'#ffb020'};font-size:10px;font-weight:700;margin-top:3px">🚨 Posible desc.: -$${moneyRRHH(f.dpUsuario)}</div><div style="font-size:9.5px;color:${em?'#555':'var(--mt)'}">Si se aplica: $${moneyRRHH(net)}</div>`;
 }
+// ── PAGO SUGERIDO (sin el descuento menor a 1 hora) ─────────────────────────────────────────
+// El monto oficial SIEMPRE es el que calcula la app (ya con el descuento). Cuando el descuento
+// automático de un día es MENOR a una hora de un día normal ($20 ÷ 8 = $2.50), se muestra aparte
+// el "pago sugerido" (sin ese descuento) para que sea la EMPRESA/RRHH quien decida si reconoce el
+// pago completo. Desde $2.50 en adelante el descuento va firme, sin sugerencia. No cambia ningún
+// monto ni lo que ve el colaborador; el descuento manual confirmado nunca genera sugerencia.
+const DESC_SUG_MAX=2.50;
+function anotarPagoSugerido(data){
+  data.sugPorDia=data.diasVis.map(()=>0);let glob=0;
+  data.filas.forEach(f=>{
+    let tot=0;
+    f.dias.forEach((dd,vi)=>{
+      delete dd.sugDesc;
+      if(dd.tipo!=='completo'&&dd.tipo!=='parcial')return;
+      if(dd.datosSospechosos)return;
+      const da=Number(dd.descAuto)||0;
+      if(!(da>0)||da>=DESC_SUG_MAX)return;
+      if((Number(dd.descManual)||0)>0)return;
+      dd.sugDesc=da;
+      tot+=da;data.sugPorDia[vi]=+(data.sugPorDia[vi]+da).toFixed(2);
+    });
+    f.sugDescUsuario=+tot.toFixed(2);
+    f.sugTotalUsuario=+((f.totalUsuario||0)+tot).toFixed(2);
+    glob+=tot;
+  });
+  data.sugDescGlobal=+glob.toFixed(2);
+  data.sugTotalGlobal=+((data.totalGlobal||0)+glob).toFixed(2);
+}
+function sugCeldaHtml(dd,em){
+  if(!(dd.sugDesc>0))return '';
+  return `<div style="color:${em?'#0b6e99':'#38bdf8'};font-size:${em?'10':'9.5'}px;font-weight:700;margin-top:2px">💡 Sugerido: $${moneyRRHH(+(dd.monto+dd.sugDesc).toFixed(2))}</div>`;
+}
+function sugUsuarioHtml(f,em){
+  if(!(f.sugDescUsuario>0))return `<span style="color:${em?'#999':'var(--mt)'};font-size:11px">—</span>`;
+  return `<strong style="color:${em?'#0b6e99':'#38bdf8'};font-size:${em?'16':'13'}px">$${moneyRRHH(f.sugTotalUsuario)}</strong><div style="color:${em?'#555':'var(--mt)'};font-size:9.5px;margin-top:2px">(+$${moneyRRHH(f.sugDescUsuario)} sin desc.)</div>`;
+}
 // Etiqueta "no regresó" de un colaborador: por día (celda) o por todas las fechas del período (nombre)
 function emergSRDia(emerg,fecha,user){
   const x=((emerg||{})[fecha]||{}).sinRetorno;const r=x&&x[user];
@@ -5791,7 +5827,9 @@ async function buildEmailRRHH(desde,hasta,nivel,modo){
   const tituloTotal=modo==='oficial'?'Total a pagar':'Total presupuestado';
   let thDias=`<th class="emp">Colaborador</th><th class="ced">Cédula</th>`;
   data.diasVis.forEach(({d,etq})=>{thDias+=`<th>${etq}<br><span style="font-weight:400;font-size:10px">${d.getDate()}/${d.getMonth()+1}</span>${emerg[isoD(d)]?'<br><span style="font-weight:700;font-size:9px;color:#ffd27a">🚨 '+emergTipoCorto(emerg,isoD(d))+'</span>':''}</th>`;});
-  thDias+=`<th class="dsc" style="background:#7a2d2d;border-color:#7a2d2d">Posibles<br>descuentos</th><th class="tot" style="background:#005570;border-color:#005570;font-size:13px">${tituloTotal}</th>`;
+  const hayJ=data.sugDescGlobal>0; // hay días con descuento menor a 1 hora → columna "Pago sugerido"
+  thDias+=`<th class="dsc" style="background:#7a2d2d;border-color:#7a2d2d">Posibles<br>descuentos</th><th class="tot" style="background:#005570;border-color:#005570;font-size:13px">${tituloTotal}</th>`
+    +(hayJ?`<th class="tot" style="background:#0b6e99;border-color:#0b6e99;font-size:13px">💡 Pago sugerido<br><span style="font-weight:400;font-size:10px">(sin descuento)</span></th>`:'');
   // Celda ordenada: arriba horas + check, abajo el monto, y (si hay) una franja con el descuento del día
   const celda=(l1,l2,extra)=>`<td><div class="h">${l1}</div><div class="m">${l2}</div>${extra||''}</td>`;
   const totalPorDia=data.diasVis.map(()=>({monto:0,desc:0}));
@@ -5808,7 +5846,7 @@ async function buildEmailRRHH(desde,hasta,nivel,modo){
       if(dd.tipo==='manual'){totalPorDia[vi].monto+=dd.monto;tds+=celda(`${nivel>=1?'':dd.horas.toFixed(2)+'h '}<span class="ok">✅</span>`,'$'+moneyRRHH(dd.monto),dpCeldaHtml(dd,true));return;}
       totalPorDia[vi].monto+=dd.monto;totalPorDia[vi].desc+=dd.descuento;
       const chk=dd.tipo==='completo'?'<span class="ok">✅</span>':'⏳ '+dd.cnt+'/4';
-      const banda=(dd.descuento>0?`<div class="band">Descuento −$${moneyRRHH(dd.descuento)}</div>`:'')+dpCeldaHtml(dd,true);
+      const banda=(dd.descuento>0?`<div class="band">Descuento −$${moneyRRHH(dd.descuento)}</div>`:'')+sugCeldaHtml(dd,true)+dpCeldaHtml(dd,true);
       tds+=celda(`${nivel>=1?'':dd.horas.toFixed(2)+'h '}${chk}`,'$'+moneyRRHH(dd.monto),banda);
     });
     // Columna "Posibles descuentos": suma del colaborador (vacía si no tiene)
@@ -5817,6 +5855,7 @@ async function buildEmailRRHH(desde,hasta,nivel,modo){
     dsc+=dpUsuarioHtml(f,true);
     tds+=`<td class="dsc">${dsc}</td>`;
     tds+=`<td class="tot" style="background:#eaf7f2"><span style="font-size:16px;font-weight:800;color:#00313C">$${moneyRRHH(f.totalUsuario)}</span></td>`;
+    if(hayJ)tds+=`<td class="tot" style="background:#e8f3f9">${sugUsuarioHtml(f,true)}</td>`;
     rows+=`<tr${idx%2?' class="alt"':''}>${tds}</tr>`;idx++;
   });
   // Fila de totales: "N colaboradores" bajo Colaborador y "TOTAL GLOBAL" bajo Cédula
@@ -5827,9 +5866,13 @@ async function buildEmailRRHH(desde,hasta,nivel,modo){
   if(data.descGlobal>0)dscG+=`<div style="color:#cc3333;font-size:13px">−$${moneyRRHH(data.descGlobal)}</div>`;
   if(data.dpGlobal>0)dscG+=`<div style="color:#b36b00;font-size:10px;font-weight:700">🚨 Posible: −$${moneyRRHH(data.dpGlobal)}</div>`;
   totRow+=`<td class="dsc">${dscG}</td>`;
-  totRow+=`<td class="tot" style="font-size:17px">$${moneyRRHH(data.totalGlobal)}${data.dpGlobal>0?`<br><span style="font-size:10px;color:#555;font-weight:400">Si se aplica el posible desc.: $${moneyRRHH(+(data.totalGlobal-data.dpGlobal).toFixed(2))}</span>`:''}</td></tr>`;
-  const notaDesc=`<p style="font-size:11px;color:#666;margin:8px 2px 0 2px;line-height:1.5">• Los montos de la columna <strong>${tituloTotal}</strong> ya tienen restados los descuentos en rojo; no hay que descontarlos de nuevo.<br>• <span style="color:#b36b00;font-weight:700">🚨 Posible</span>: descuento aún por confirmar; no está restado del total.</p>`;
-  const tabla=data.filas.length?`<div style="overflow-x:auto"><div style="border:1px solid #00313C;border-radius:12px;overflow:hidden;min-width:1040px"><table class="rt"><thead><tr>${thDias}</tr></thead><tbody>${rows}</tbody><tfoot>${totRow}</tfoot></table></div></div>${notaDesc}`:'<p style="color:#cc3333">Sin marcaciones registradas para este período.</p>';
+  totRow+=`<td class="tot" style="font-size:17px">$${moneyRRHH(data.totalGlobal)}${data.dpGlobal>0?`<br><span style="font-size:10px;color:#555;font-weight:400">Si se aplica el posible desc.: $${moneyRRHH(+(data.totalGlobal-data.dpGlobal).toFixed(2))}</span>`:''}</td>`
+    +(hayJ?`<td class="tot" style="font-size:17px;color:#0b6e99">$${moneyRRHH(data.sugTotalGlobal)}<br><span style="font-size:10px;color:#555;font-weight:400">(+$${moneyRRHH(data.sugDescGlobal)} sin desc.)</span></td>`:'')+`</tr>`;
+  const notaDesc=`<p style="font-size:11px;color:#666;margin:8px 2px 0 2px;line-height:1.5">• Los montos de la columna <strong>${tituloTotal}</strong> ya tienen restados los descuentos en rojo; no hay que descontarlos de nuevo.<br>• <span style="color:#b36b00;font-weight:700">🚨 Posible</span>: descuento aún por confirmar; no está restado del total.${hayJ?`<br>• <span style="color:#0b6e99;font-weight:700">💡 Sugerido</span>: monto sin el descuento; no está incluido en <strong>${tituloTotal}</strong>.`:''}</p>`;
+  const notaSug=hayJ?`<div style="margin:0 0 14px 0;padding:9px 14px;background:#eef6fb;border-left:4px solid #0b6e99;border-radius:4px;font-size:12.5px;color:#22414d;line-height:1.5">
+      <strong style="color:#0b6e99">💡 Pago sugerido:</strong> el <strong>${tituloTotal}</strong> es el cálculo automático de la app, según las marcaciones en tiempo real. Donde hubo un descuento muy pequeño, se muestra además el monto sin ese descuento; queda a criterio de la empresa reconocerlo.
+    </div>`:'';
+  const tabla=data.filas.length?`${notaSug}<div style="overflow-x:auto"><div style="border:1px solid #00313C;border-radius:12px;overflow:hidden;min-width:${hayJ?1180:1040}px"><table class="rt"><thead><tr>${thDias}</tr></thead><tbody>${rows}</tbody><tfoot>${totRow}</tfoot></table></div></div>${notaDesc}`:'<p style="color:#cc3333">Sin marcaciones registradas para este período.</p>';
   let cruceHtml='';
   if(modo==='oficial'){
     const dias=await buildCruceDias();
@@ -8116,10 +8159,10 @@ async function renderVistaSemanal(refDate,hastaDate){
   html+=`</tr>`;
   // Acumuladores solo para días visibles
   const totalPorDia=diasVisibles.map(()=>({colab:0,monto:0,desc:0,dpos:0}));
-  let totalSemana=0,totalDescSemana=0,totalDpSemana=0;
+  let totalSemana=0,totalDescSemana=0,totalDpSemana=0,totalSugSemana=0;
   for(const u of userList){
     const uObj=users[u.user]||{};
-    let totalUsuario=0,totalDescUsuario=0,totalAcumUsrMin=0,totalDpUsuario=0;
+    let totalUsuario=0,totalDescUsuario=0,totalAcumUsrMin=0,totalDpUsuario=0,totalSugUsuario=0;
     const deudaResU=await resumenDeudaUsuario(u.user,deudasMapSem,almGlobal,histMapDeuda,uObj,feriados);
     const deudaNotaHtml=deudaResU.items.length?`<div style="margin-top:4px;padding-top:3px;border-top:1px dashed var(--bd);font-size:10px;line-height:1.4"><div style="color:#f59e0b;font-weight:800">⏱ Deuda de horas${deudaResU.totalPendMin>0?` pendiente: ${fmtMinHM(deudaResU.totalPendMin)} · $${deudaResU.totalPendMonto.toFixed(2)}`:' saldada ✅'}</div>${deudaResU.items.map(x=>`<div style="color:var(--mt)">${escHtml(diaCortoDM(x.fecha))}: adelanto ${x.min} min · repuesto ${x.pagado} · pendiente ${x.pend} min</div>`).join('')}</div>`:'';
     const notasUsr=[];
@@ -8216,6 +8259,9 @@ async function renderVistaSemanal(refDate,hastaDate){
         const mLines=dayMarks.map(m=>`<div style="white-space:nowrap;line-height:1.6"><span style="color:var(--mt);font-size:10px">${tipoLabel(m.tipo)}${m.generadoPorSistema?' <span title="Generada por el sistema — no fue un toque real" style="color:#ffb020">🤖</span>':''}</span><br><span style="color:var(--ac);font-family:'DM Mono',monospace;font-size:11px">${fmtHoraAP(m)}</span></div>`).join('');
         const badge=completo?`<div style="color:#00c9a7;font-size:10px;font-weight:700;margin-top:2px">✅ $${monto.toFixed(2)}</div>${datosSospechosos?`<div style="color:#ffb020;font-size:9px;font-weight:700;margin-top:1px">⚠ Revisar esta marca (dato inconsistente)</div>`:''}`:`<div style="color:var(--wn);font-size:10px;margin-top:2px">⏳ ${cnt}/4 · $${monto.toFixed(2)}</div>`;
         const descHtml=descAuto>0?`<div style="color:#ff6b6b;font-size:9.5px;font-weight:700;margin-top:2px">💸 Desc: -$${descAuto.toFixed(2)}</div>`+((!datosSospechosos&&tar>0)?btnAprobarFalta(u.user,k,Math.round((descAuto/tar)*8*60)):''):'';
+        const _sug=(descAuto>0&&descAuto<DESC_SUG_MAX&&descManualMonto===0&&!datosSospechosos)?descAuto:0;
+        if(_sug>0){totalSugUsuario+=_sug;totalSugSemana+=_sug;}
+        const sugHtml=_sug>0?`<div style="color:#38bdf8;font-size:9.5px;font-weight:700;margin-top:2px">💡 Sugerido a RRHH: $${(monto+_sug).toFixed(2)} (sin descuento)</div>`:'';
         const ferHtml=isFer?`<div style="color:#ffb020;font-size:9.5px;font-weight:700;margin-top:2px">🎉 Feriado · tarifa $${tar.toFixed(2)}${(uObj.tarifa?.feriado>0)?'':' ⚠ sin tarifa feriado en su perfil (se usó la regular)'}</div>`:'';
         const descManHtml=descManualMonto>0?`<div style="color:#c084fc;font-size:9px;font-weight:700;margin-top:1px">🔒 Confirmado: -$${descManualMonto.toFixed(2)} (${escHtml(descManInfo.motivo||'sin motivo')}) · por ${escHtml(descManInfo.por||'?')}</div>`:'';
         const adelDeudaHtml=cdAd.monto>0?`<div style="color:#f59e0b;font-size:9px;font-weight:700;margin-top:1px">⏱ ADELANTO de horas: ${cdAd.deuda} min · pagado completo, sin descuento (+$${cdAd.monto.toFixed(2)}) · queda como deuda por reponer</div>`:'';
@@ -8250,10 +8296,10 @@ async function renderVistaSemanal(refDate,hastaDate){
           +`</div>`:'';
         const _potRepo=(k>=DESCUENTO_DESDE)?((acumResult.potencial||{})[k]||0):0;
         const repoPotHtml=_potRepo>0.0001?`<div style="color:#a78bfa;font-size:9px;font-weight:700;margin-top:1px">💡 Tiene ${Math.round(_potRepo*60)} min a favor sin aplicar <button type="button" class="btn bg bsm" data-repo-conceder="${escHtml(u.user)}|${k}" style="width:auto;font-size:9px;padding:1px 6px;margin-left:3px">✅ Conceder</button></div>`:'';
-        html+=`<td style="padding:5px 6px;border:1px solid var(--bd);background:${bgBase};vertical-align:top">${mLines}${badge}${ferHtml}${descHtml}${descManHtml}${adelDeudaHtml}${acumHtml}${repoPotHtml}${emergSRDia(emerg,k,u.user)}${dpHtml}${huecoHtml}</td>`;
+        html+=`<td style="padding:5px 6px;border:1px solid var(--bd);background:${bgBase};vertical-align:top">${mLines}${badge}${ferHtml}${descHtml}${sugHtml}${descManHtml}${adelDeudaHtml}${acumHtml}${repoPotHtml}${emergSRDia(emerg,k,u.user)}${dpHtml}${huecoHtml}</td>`;
       }
     });
-    html+=`<td style="padding:6px 8px;border:1px solid var(--bd);background:rgba(0,201,167,.08);text-align:center;vertical-align:middle"><strong style="color:var(--ac);font-size:13px">$${totalUsuario.toFixed(2)}</strong>${totalDescUsuario>0?`<div style="color:#ff6b6b;font-size:10px;font-weight:700;margin-top:2px">💸 -$${totalDescUsuario.toFixed(2)}</div>`:''}${totalAcumUsrMin>0?`<div style="color:#00c9a7;font-size:9.5px;font-weight:700;margin-top:2px">💧 ${totalAcumUsrMin} min de la semana usados para cubrir faltantes</div>`:''}${totalDpUsuario>0?`<div style="color:#ffb020;font-size:10px;font-weight:700;margin-top:3px">🚨 Posible desc.: -$${totalDpUsuario.toFixed(2)}</div><div style="font-size:9.5px;color:var(--mt)">Si se aplica: $${(totalUsuario-totalDpUsuario).toFixed(2)}</div>`:''}</td>`;
+    html+=`<td style="padding:6px 8px;border:1px solid var(--bd);background:rgba(0,201,167,.08);text-align:center;vertical-align:middle"><strong style="color:var(--ac);font-size:13px">$${totalUsuario.toFixed(2)}</strong>${totalDescUsuario>0?`<div style="color:#ff6b6b;font-size:10px;font-weight:700;margin-top:2px">💸 -$${totalDescUsuario.toFixed(2)}</div>`:''}${totalAcumUsrMin>0?`<div style="color:#00c9a7;font-size:9.5px;font-weight:700;margin-top:2px">💧 ${totalAcumUsrMin} min de la semana usados para cubrir faltantes</div>`:''}${totalSugUsuario>0?`<div style="color:#38bdf8;font-size:9.5px;font-weight:700;margin-top:3px">💡 Sugerido a RRHH: $${(totalUsuario+totalSugUsuario).toFixed(2)}</div>`:''}${totalDpUsuario>0?`<div style="color:#ffb020;font-size:10px;font-weight:700;margin-top:3px">🚨 Posible desc.: -$${totalDpUsuario.toFixed(2)}</div><div style="font-size:9.5px;color:var(--mt)">Si se aplica: $${(totalUsuario-totalDpUsuario).toFixed(2)}</div>`:''}</td>`;
     html+=`<td style="padding:5px 7px;border:1px solid var(--bd);background:var(--bg);vertical-align:top;text-align:left">`
       +(notasUsr.length?notasUsr.map(({d,nts})=>`<div style="font-size:10px;line-height:1.4;margin-bottom:3px"><span style="color:var(--ac);font-weight:700">${DIA_LARGO[d.getDay()].slice(0,3)} ${d.getDate()}:</span> <span style="color:var(--tx)">${escHtml(nts.join(' · '))}</span></div>`).join(''):`<span style="color:var(--mt);font-size:10px">—</span>`)
       +deudaNotaHtml
@@ -8267,6 +8313,7 @@ async function renderVistaSemanal(refDate,hastaDate){
     +`<div style="font-size:10px;color:var(--mt)">Semana: <strong style="color:var(--ac)">$${totalSemana.toFixed(2)}</strong></div>`
     +(totalDescSemana>0?`<div style="font-size:10px;color:#ff6b6b">💸 Desc: -$${totalDescSemana.toFixed(2)}</div>`:'')
     +(totalDpSemana>0?`<div style="font-size:10px;color:#ffb020;font-weight:700">🚨 Posible desc.: -$${totalDpSemana.toFixed(2)}</div>`:'')
+    +(totalSugSemana>0?`<div style="font-size:10px;color:#38bdf8;font-weight:700">💡 Sugerido a RRHH: $${(totalSemana+totalSugSemana).toFixed(2)}</div>`:'')
     +`</td>`;
   diasVisibles.forEach((_,vi)=>{
     const t=totalPorDia[vi];
@@ -8365,7 +8412,7 @@ async function buildRRHHData(desde,hasta){
       const horas=datosSospechosos?8:+Math.min(hrsParcial+cdAd.min/60,8).toFixed(2);
       totalUsuario+=monto;descUsuario+=descuento;
       const faltaAprobMin=(k>=DESCUENTO_DESDE&&!datosSospechosos&&tar>0)?Math.round(((tar-montoBase)/tar)*8*60):0;
-      return{tipo:completo?'completo':'parcial',tar,cnt,monto,descuento,horas,datosSospechosos,faltaAprobMin,adelMin:cdAd.min,adelMonto:cdAd.monto,acumAplicadoMin:acumAplicado>0?Math.round(acumAplicado*60):0,adelNota:verNotaAdel&&(((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))>0?`+${Math.round((((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))*60)} min adelantados (${trazaAdel(k,acumRes,bancoOrigU)})`:''};
+      return{tipo:completo?'completo':'parcial',tar,cnt,monto,descuento,descAuto:((k>=DESCUENTO_DESDE&&!datosSospechosos)?+(tar-montoBase).toFixed(2):0),descManual:descManualMonto,horas,datosSospechosos,faltaAprobMin,adelMin:cdAd.min,adelMonto:cdAd.monto,acumAplicadoMin:acumAplicado>0?Math.round(acumAplicado*60):0,adelNota:verNotaAdel&&(((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))>0?`+${Math.round((((acumRes.mapAdel||{})[k]||0)+((acumRes.mapBanco||{})[k]||0))*60)} min adelantados (${trazaAdel(k,acumRes,bancoOrigU)})`:''};
     });
     filas.push({user:u.user,nombre:u.nombre,cedula:uObj.cedula||u.cedula||'',dias:diasArr,totalUsuario:+totalUsuario.toFixed(2),descUsuario:+descUsuario.toFixed(2),acumUsrMin});
   }
@@ -8373,6 +8420,7 @@ async function buildRRHHData(desde,hasta){
   const descGlobal=+filas.reduce((a,f)=>a+f.descUsuario,0).toFixed(2);
   const dataR={diasVis,filas,totalGlobal,descGlobal,emerg:emergRango};
   anotarDescPosible(dataR);
+  anotarPagoSugerido(dataR);
   return dataR;
 }
 // ── PAGO PRELIMINAR vs OFICIAL (viernes temprano + sábado/domingo, sin marcación de reloj) ─
@@ -8472,6 +8520,7 @@ async function buildRRHHDataMerged(desde,hasta,modo){
   base.totalGlobal=+base.filas.reduce((a,f)=>a+f.totalUsuario,0).toFixed(2);
   base.descGlobal=+base.filas.reduce((a,f)=>a+f.descUsuario,0).toFixed(2);
   anotarDescPosible(base);
+  anotarPagoSugerido(base);
   return base;
 }
 async function buildRRHHDataConFinde(desde,hasta){return buildRRHHDataMerged(desde,hasta,'previo');}
@@ -8554,13 +8603,16 @@ async function renderVistaRRHH(desde,hasta){
   let html=`<div style="font-size:12px;color:var(--ac);font-weight:700;margin-bottom:8px">🧾 RRHH — Período: ${desde} al ${hasta}</div>`;
   const emerg=data.emerg||await loadEmergenciasRango(desde,hasta);
   html+=emergBannerHtml(emerg,'rrhh','app');
-  html+=`<table style="border-collapse:collapse;width:100%;min-width:${data.diasVis.length*96+260}px;font-size:11px">`;
+  const hayJ=data.sugDescGlobal>0;
+  if(hayJ)html+=`<div style="margin:0 0 10px 0;padding:9px 12px;background:rgba(56,189,248,.10);border-left:3px solid #38bdf8;border-radius:6px;font-size:11.5px;color:var(--tx);line-height:1.5"><strong style="color:#38bdf8">💡 Pago sugerido:</strong> el <strong>Total</strong> es el cálculo de la app. Donde el descuento es muy pequeño se muestra además el monto sin descuento; la empresa decide si lo reconoce. Va también en el correo.</div>`;
+  html+=`<table style="border-collapse:collapse;width:100%;min-width:${data.diasVis.length*96+260+(hayJ?110:0)}px;font-size:11px">`;
   html+=`<tr><th style="background:var(--sf2);color:var(--tx);padding:7px 9px;text-align:left;border:1px solid var(--bd);min-width:130px">Colaborador</th>`
     +`<th style="background:var(--sf2);color:var(--tx);padding:7px 9px;text-align:left;border:1px solid var(--bd);min-width:125px;white-space:nowrap">Cédula</th>`;
   data.diasVis.forEach(({d,etq})=>{
     html+=`<th style="background:var(--sf2);color:var(--tx);padding:6px 5px;text-align:center;border:1px solid var(--bd);min-width:94px">${etq}<br><span style="font-size:10px;font-weight:400;opacity:.75">${d.getDate()} ${MES_LARGO[d.getMonth()]}</span>${emerg[isoD(d)]?'<br><span style="font-size:9.5px;color:#ffb020;font-weight:700">🚨 '+emergTipoCorto(emerg,isoD(d))+'</span>':''}</th>`;
   });
-  html+=`<th style="background:#005570;color:var(--tx);padding:7px 9px;text-align:center;border:1px solid var(--bd);min-width:90px">Total</th></tr>`;
+  html+=`<th style="background:#005570;color:var(--tx);padding:7px 9px;text-align:center;border:1px solid var(--bd);min-width:90px">Total</th>`
+    +(hayJ?`<th style="background:#0b6e99;color:#fff;padding:7px 9px;text-align:center;border:1px solid var(--bd);min-width:110px">💡 Pago sugerido<br><span style="font-size:9.5px;font-weight:400">(sin descuento)</span></th>`:'')+`</tr>`;
   const totalPorDia=data.diasVis.map(()=>({monto:0,desc:0}));
   data.filas.forEach(f=>{
     html+=`<tr><td style="padding:6px 8px;border:1px solid var(--bd);background:var(--sf);vertical-align:top">`
@@ -8611,11 +8663,13 @@ async function renderVistaRRHH(desde,hasta){
         +(dd.descuento>0?`<div style="color:#ff6b6b;font-size:9.5px;font-weight:700;margin-top:1px">💸 -$${moneyRRHH(dd.descuento)}</div>`:'')
         +(dd.faltaAprobMin>0?btnAprobarFalta(f.user,data.diasVis[vi].k,dd.faltaAprobMin):'')
         +(dd.datosSospechosos?`<div style="color:#ffb020;font-size:9px;font-weight:700;margin-top:1px">⚠ Revisar</div>`:'')
+        +sugCeldaHtml(dd,false)
         +dpCeldaHtml(dd,false)
         +`</td>`;
     });
     html+=`<td style="padding:6px 8px;border:1px solid var(--bd);background:rgba(0,201,167,.08);text-align:center;vertical-align:middle">`
       +`<strong style="color:var(--ac);font-size:13px">$${moneyRRHH(f.totalUsuario)}</strong>${f.descUsuario>0?`<div style="color:#ff6b6b;font-size:10px;font-weight:700;margin-top:2px">💸 -$${moneyRRHH(f.descUsuario)}</div>`:''}${dpUsuarioHtml(f,false)}</td>`;
+    if(hayJ)html+=`<td style="padding:6px 8px;border:1px solid var(--bd);background:rgba(56,189,248,.08);text-align:center;vertical-align:middle">${sugUsuarioHtml(f,false)}</td>`;
     html+=`</tr>`;
   });
   html+=`<tr style="background:rgba(0,201,167,.10)"><td colspan="2" style="padding:7px 9px;border:1px solid var(--bd);vertical-align:middle">`
@@ -8630,7 +8684,8 @@ async function renderVistaRRHH(desde,hasta){
       +(data.dpPorDia&&data.dpPorDia[vi]>0?`<div style="font-size:9.5px;color:#ffb020;font-weight:700">🚨 Posible: -$${moneyRRHH(data.dpPorDia[vi])}</div>`:'')
       +`</td>`;
   });
-  html+=`<td style="padding:7px 9px;border:1px solid var(--bd);background:rgba(0,201,167,.14);text-align:center;vertical-align:middle"><strong style="color:var(--ac);font-size:13px">$${moneyRRHH(data.totalGlobal)}</strong>${data.dpGlobal>0?`<div style="font-size:10px;color:#ffb020;font-weight:700;margin-top:2px">🚨 Posible desc.: -$${moneyRRHH(data.dpGlobal)}</div><div style="font-size:9.5px;color:var(--mt)">Si se aplica: $${moneyRRHH(+(data.totalGlobal-data.dpGlobal).toFixed(2))}</div>`:''}</td></tr>`;
+  html+=`<td style="padding:7px 9px;border:1px solid var(--bd);background:rgba(0,201,167,.14);text-align:center;vertical-align:middle"><strong style="color:var(--ac);font-size:13px">$${moneyRRHH(data.totalGlobal)}</strong>${data.dpGlobal>0?`<div style="font-size:10px;color:#ffb020;font-weight:700;margin-top:2px">🚨 Posible desc.: -$${moneyRRHH(data.dpGlobal)}</div><div style="font-size:9.5px;color:var(--mt)">Si se aplica: $${moneyRRHH(+(data.totalGlobal-data.dpGlobal).toFixed(2))}</div>`:''}</td>`
+    +(hayJ?`<td style="padding:7px 9px;border:1px solid var(--bd);background:rgba(56,189,248,.14);text-align:center;vertical-align:middle"><strong style="color:#38bdf8;font-size:13px">$${moneyRRHH(data.sugTotalGlobal)}</strong><div style="font-size:9.5px;color:var(--mt)">(+$${moneyRRHH(data.sugDescGlobal)} sin desc.)</div></td>`:'')+`</tr>`;
   html+='</table>';
   c.innerHTML=html;
   renderCruceRRHH();
@@ -10490,6 +10545,9 @@ function buildResumenIndividualHTML(u,desde,hasta,s,fila,diasVis,emerg,deudaRes)
   if(fila&&diasVis){diasVis.forEach((dv,i)=>{const dd=fila.dias[i];if(dd&&dd.tipo!=='ausente'&&dd.tipo!=='libre'&&dd.monto!=null)montoDia[dv.k]=dd.monto;});}
   const dpDia={};
   if(fila&&diasVis){diasVis.forEach((dv,i)=>{const dd=fila.dias[i];if(dd&&(dd.dpMin>0||dd.dpPend))dpDia[dv.k]=dd;});}
+  const sugDia={};
+  if(fila&&diasVis){diasVis.forEach((dv,i)=>{const dd=fila.dias[i];if(dd&&dd.sugDesc>0)sugDia[dv.k]=+(dd.monto+dd.sugDesc).toFixed(2);});}
+  const haySug=Object.keys(sugDia).length>0;
   const adelDia={};
   if(fila&&diasVis){diasVis.forEach((dv,i)=>{const dd=fila.dias[i];if(dd&&dd.adelMin>0)adelDia[dv.k]=dd;});}
   const acumDia={};
@@ -10510,7 +10568,7 @@ function buildResumenIndividualHTML(u,desde,hasta,s,fila,diasVis,emerg,deudaRes)
     const _adelN=adelDia[d]?`<span style="color:#9a5b00;font-weight:700">⏱ Adelanto de horas: ${adelDia[d].adelMin} min — se te pagó la jornada completa; esas horas quedan por reponer.</span>`:'';
     const notaHtml=[_notaBase,_acumN,_adelN].filter(Boolean).join('<br>')||'—';
     const monto=montoDia[d]!=null?montoDia[d]:Number(dd.saldoParcial||dd.bruto||0);
-    filas+=`<tr><td style="${TD}">📅 ${fmtDiaLargo(d)}${emerg[d]?'<br><span style="font-size:11px;color:#9a5b00;font-weight:700">🚨 '+emergTipoCorto(emerg,d)+'</span>':''}${emergSRDia(emerg,d,u.user)}</td><td style="${TD};font-size:12.5px;line-height:1.6">${mks}</td><td style="${TD}">${estado}</td><td style="${TD};text-align:right;font-weight:700;white-space:nowrap">$${moneyRRHH(monto)}${dpDia[d]?dpCeldaHtml(dpDia[d],true):''}</td><td style="${TD};font-size:12.5px;color:#555;line-height:1.5">${notaHtml}</td></tr>`;
+    filas+=`<tr><td style="${TD}">📅 ${fmtDiaLargo(d)}${emerg[d]?'<br><span style="font-size:11px;color:#9a5b00;font-weight:700">🚨 '+emergTipoCorto(emerg,d)+'</span>':''}${emergSRDia(emerg,d,u.user)}</td><td style="${TD};font-size:12.5px;line-height:1.6">${mks}</td><td style="${TD}">${estado}</td><td style="${TD};text-align:right;font-weight:700;white-space:nowrap">$${moneyRRHH(monto)}${dpDia[d]?dpCeldaHtml(dpDia[d],true):''}</td>${haySug?`<td style="${TD};text-align:right;white-space:nowrap;color:#0b6e99;font-weight:700">${sugDia[d]!=null?'$'+moneyRRHH(sugDia[d]):'—'}</td>`:''}<td style="${TD};font-size:12.5px;color:#555;line-height:1.5">${notaHtml}</td></tr>`;
   });
   const totalSol=fila?fila.totalUsuario:Number(s.neto||0);
   return`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solicitud de pago</title></head>
@@ -10520,10 +10578,11 @@ function buildResumenIndividualHTML(u,desde,hasta,s,fila,diasVis,emerg,deudaRes)
     <p style="color:#555;margin-bottom:14px">Esta es tu solicitud de pago, con el detalle de tus marcaciones del período <strong>${fmtRangoLargo(desde,hasta)}</strong>.</p>
     ${emergBannerHtml(emerg,'colab','email',u.user)}${Object.keys(emerg).length?'<p style="font-size:12.5px;color:#555;margin:0 0 12px 0">Los montos de la tabla corresponden a tus marcaciones. Si RRHH decide aplicar un descuento por el tiempo de evacuación, se te informará antes del cierre de planilla.</p>':''}
     <table width="100%" style="border-collapse:collapse;width:100%;max-width:960px">
-      <tr><th style="${TH};text-align:left;min-width:90px">Día</th><th style="${TH};text-align:left;min-width:150px">Marcaciones</th><th style="${TH};min-width:70px">Estado</th><th style="${TH};min-width:80px">Monto del día</th><th style="${TH};text-align:left;min-width:200px">Notas</th></tr>
-      ${filas||'<tr><td colspan="5" style="padding:10px;border:1px solid #ccc;color:#888">Sin marcaciones registradas en este período.</td></tr>'}
-      <tr style="font-weight:800;background:#f0f4f5"><td colspan="3" style="padding:10px;border:1px solid #ccc">TOTAL SOLICITADO</td><td style="padding:10px;border:1px solid #ccc;text-align:right;white-space:nowrap">$${moneyRRHH(totalSol)}${fila?dpUsuarioHtml(fila,true):''}</td><td style="padding:10px;border:1px solid #ccc"></td></tr>
+      <tr><th style="${TH};text-align:left;min-width:90px">Día</th><th style="${TH};text-align:left;min-width:150px">Marcaciones</th><th style="${TH};min-width:70px">Estado</th><th style="${TH};min-width:80px">Monto del día</th>${haySug?`<th style="${TH};background:#0b6e99;border-color:#0b6e99;min-width:90px">💡 Sin descuento<br><span style="font-weight:400;font-size:10px">(sugerido)</span></th>`:''}<th style="${TH};text-align:left;min-width:200px">Notas</th></tr>
+      ${filas||'<tr><td colspan="${haySug?6:5}" style="padding:10px;border:1px solid #ccc;color:#888">Sin marcaciones registradas en este período.</td></tr>'}
+      <tr style="font-weight:800;background:#f0f4f5"><td colspan="3" style="padding:10px;border:1px solid #ccc">TOTAL SOLICITADO</td><td style="padding:10px;border:1px solid #ccc;text-align:right;white-space:nowrap">$${moneyRRHH(totalSol)}${fila?dpUsuarioHtml(fila,true):''}</td>${haySug?`<td style="padding:10px;border:1px solid #ccc;text-align:right;white-space:nowrap;color:#0b6e99">$${moneyRRHH(fila.sugTotalUsuario)}</td>`:''}<td style="padding:10px;border:1px solid #ccc"></td></tr>
     </table>
+    ${haySug?`<p style="font-size:12.5px;color:#22414d;margin:10px 0 0 0;padding:8px 12px;background:#eef6fb;border-left:4px solid #0b6e99;border-radius:4px;line-height:1.5">💡 <strong>Sin descuento (sugerido):</strong> es lo que se te pagaría sin el descuento pequeño de esos días. Tu pago es el calculado por la app; la empresa decide si reconoce el sugerido.</p>`:''}
     ${(()=>{
       const hayAdel=Object.keys(adelDia).length>0,hayDeuda=deudaRes.items.length>0;
       if(!hayAdel&&!hayDeuda)return '';
