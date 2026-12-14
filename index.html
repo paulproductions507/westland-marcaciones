@@ -2542,7 +2542,8 @@ const getEJSCfg=()=>{try{return JSON.parse(localStorage.getItem('wl_ejs')||'{}')
 // que Power Automate no contesta. El flujo debe terminar con una acción "Respuesta" con el encabezado Access-Control-Allow-Origin: *
 // Cuerpo enviado (JSON): {to,cc,subject,html,from,fromName,replyTo,periodo,timestamp}
 const MAIL_REMITENTE='notificacioneswestland@outlook.com';
-const mailListo=c=>!!(c&&c.flowUrl);
+// Un correo se puede enviar si hay URL de flujo HTTP O si Dropbox está conectado (puente: se sube el .json y el flujo lo envía).
+const mailListo=c=>!!(c&&c.flowUrl)||(()=>{try{return DBX.conectado();}catch(e){return false;}})();
 const mailLista=s=>String(s||'').split(/[,;\s]+/).filter(Boolean).join(';'); // Outlook separa destinatarios con ;
 async function cfgCorreo(){
   let c=getEJSCfg();
@@ -2550,7 +2551,20 @@ async function cfgCorreo(){
   try{const s=await get(R(db,EMCFG));if(s.exists()){c=s.val()||{};try{localStorage.setItem('wl_ejs',JSON.stringify(c));}catch(e){}}}catch(e){}
   return c||{};
 }
+let _dbxSeq=0;
+// Mismo puente que el correo a RRHH: arma el .json y lo sube a Dropbox; Power Automate lo detecta y envía el correo.
+async function enviarPorDropbox(m,etq){
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:etq||'correo',modo:etq||'correo',por:CU||''};
+  if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
+  const n=new Date(),z=x=>String(x).padStart(2,'0');
+  const stamp=`${n.getFullYear()}${z(n.getMonth()+1)}${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}_${++_dbxSeq}`;
+  const nombre=`RRHH_EMAIL_${etq||'correo'}_${stamp}.json`;
+  try{await DBX.subir(nombre,JSON.stringify(payload));}
+  catch(err){const e=new Error('No se pudo subir a Dropbox: '+(err.message||err));e.text=e.message;throw e;}
+  return true;
+}
 async function enviarCorreo(cfg,m){
+  if(!(cfg&&cfg.flowUrl)){await DBX.asegurarCentral();if(DBX.conectado())return enviarPorDropbox(m,m.tipo_envio||'correo');}
   if(!mailListo(cfg)){const e=new Error('Falta la URL del flujo de Power Automate (Panel Administrativo → Correo automático)');e.text=e.message;throw e;}
   const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es')};
   if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
@@ -10643,8 +10657,11 @@ async function distribuirMarcacionesIndividual(desde,hasta,soloUsers){
   const setStatus=(msg,color)=>{if(status){status.textContent=msg;status.style.color=color||'var(--mt)';}};
   let cfg=null;
   try{const s=await get(R(db,EMCFG));if(s.exists())cfg=s.val();}catch(e){/* sigue */}
-  if(!cfg||!cfg.flowUrl){setStatus('⚠ Configura el flujo de Power Automate en el Panel Administrativo primero.','var(--dn)');return;}
-  setStatus('Generando y enviando correos individuales...','var(--wn)');
+  cfg=cfg||{};
+  await DBX.asegurarCentral();
+  const viaDbx=!cfg.flowUrl;
+  if(!mailListo(cfg)){setStatus('⚠ Conecta Dropbox (o configura el flujo) en el Panel Administrativo → Correo automático primero.','var(--dn)');return;}
+  setStatus(viaDbx?'Generando los correos individuales y subiéndolos a Dropbox...':'Generando y enviando correos individuales...','var(--wn)');
   try{
     const summ=await buildSummary(desde,hasta,false);
     const rrhhBase=await buildRRHHData(desde,hasta); // misma fuente de montos/descuentos que RRHH
@@ -10671,16 +10688,16 @@ async function distribuirMarcacionesIndividual(desde,hasta,soloUsers){
       const subject=`Solicitud de pago — ${fmtRangoLargo(desde,hasta)} — Juguetería Westland`;
       const tParams={to_email:correo,cc_email:'',subject,html_content:html,message:html,saludo:'Hola',periodo:desde+' al '+hasta,timestamp:new Date().toLocaleString('es')};
       let sent=false;
-      try{await enviarCorreo(cfg,tParams);sent=true;}catch(se){console.warn('distribuir individual falló',u.user,se);}
+      try{await enviarCorreo(cfg,{...tParams,tipo_envio:'individual'});sent=true;}catch(se){console.warn('distribuir individual falló',u.user,se);}
       if(sent){enviados++;try{await remove(R(db,`${DISTPEND}/${distPendKey(u.user,desde)}`));}catch(qe){}}else fallidos++;
     }
-    const partes=[`✅ ${enviados} enviado${enviados!==1?'s':''}`];
+    const partes=[viaDbx?`☁️ ${enviados} subido${enviados!==1?'s':''} a Dropbox · el flujo los envía en 1–2 min`:`✅ ${enviados} enviado${enviados!==1?'s':''}`];
     if(sinCorreo.length)partes.push(`⚠ ${sinCorreo.length} sin correo personal guardado (${sinCorreo.join(', ')}) — quedaron en Distribución pendiente`);
     if(fallidos)partes.push(`❌ ${fallidos} fallido${fallidos!==1?'s':''}`);
     setStatus(partes.join(' · '),sinCorreo.length||fallidos?'var(--wn)':'var(--ac)');
     renderDistribPendiente();
     await addLog(`Distribución individual de marcaciones ${desde}→${hasta}: ${enviados} enviados, ${sinCorreo.length} sin correo, ${fallidos} fallidos`);
-    toast(`Distribución: ${enviados} enviados`+(sinCorreo.length?`, ${sinCorreo.length} sin correo`:''),enviados>0?'ok':'err',6000);
+    toast(`Distribución: ${enviados} ${viaDbx?'subidos a Dropbox (el flujo los envía en 1–2 min)':'enviados'}`+(sinCorreo.length?`, ${sinCorreo.length} sin correo`:''),enviados>0?'ok':'err',6000);
   }catch(e){console.error('distribuirMarcacionesIndividual',e);setStatus('❌ Error al distribuir: '+(e.message||e),'var(--dn)');}
 }
 el('btn-sem-distribuir')?.addEventListener('click',async()=>{
