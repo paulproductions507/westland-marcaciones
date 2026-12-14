@@ -679,7 +679,14 @@ const app=initializeApp(FB),auth=getAuth(app),db=getDatabase(app);
 // Señal de cambios: toda escritura sobre recibos/fechas/depto/completados avisa con una marca de tiempo (consultas_sig)
 const SIGRE=/consultas_(fechas|comp|dep|recs)(\/|$)/;let MYSIG=0;
 const sigTouch=()=>{MYSIG=Date.now();fbSet(R(db,'meta_v1/consultas_sig'),MYSIG).catch(()=>{})};
-const _w=f=>(r,...a)=>{const p=f(r,...a);try{if(SIGRE.test(String(r))||(a[0]&&typeof a[0]==='object'&&Object.keys(a[0]).some(k=>SIGRE.test(k))))p.then(sigTouch,()=>{})}catch(e){}return p};
+const _isPD=e=>!!e&&/permission.denied/i.test(String(e.code||'')+' '+String(e.message||''));
+const _who=()=>{const u=auth.currentUser;return u?(u.isAnonymous?'sesión anónima':(u.email||'usuario')):'SIN SESIÓN'};
+const _w=f=>(r,...a)=>{
+  /* Si Firebase responde "Permission denied" con una sesión abierta, casi siempre es el token vencido: se renueva y se reintenta UNA vez antes de dar error. */
+  const p=f(r,...a).catch(async e=>{if(_isPD(e)&&auth.currentUser){try{await auth.currentUser.getIdToken(true)}catch(x){}return f(r,...a)}throw e});
+  try{if(SIGRE.test(String(r))||(a[0]&&typeof a[0]==='object'&&Object.keys(a[0]).some(k=>SIGRE.test(k))))p.then(sigTouch,()=>{})}catch(e){}
+  /* Si la escritura sigue rechazada, el error indica la ruta exacta y el estado de la sesión */
+  return p.catch(e=>{try{if(e&&!e._pth){e._pth=1;const pt=String(r).replace(/^https?:\/\/[^/]+\/?/,'').replace(/^\/+/,'');const tag=' ['+(pt||'/')+(_isPD(e)?' · '+_who():'')+']';if(e.code)e.code=e.code+tag;else e.message=(e.message||'')+tag}console.error('Escritura rechazada',String(r),e)}catch(x){}throw e})};
 const set=_w(fbSet),remove=_w(fbRemove),update=_w(fbUpdate);
 let RECIBO=null,PALBACK=null,BASE=null,CBASE=null,DSPB=null,TRFB=null,DATA=[],STORES=[],byProd={},CLI={},DSP={},DSPT={},DSPTB=null,offDspt=null,TRF={},TRB={},DS={},BG={},BGB=null,TRBB=null,DSB=null,offLog=null,offCli=null,offDsp=null,offTrf=null,offTb=null,offDs=null,offBg=null;
 const ADMINS=["provira","aalvarado","ihceballos","jthomas"];
@@ -690,7 +697,7 @@ const fmt=n=>Number(n||0).toLocaleString('en-US');
 const bul=x=>x.pb>0?Math.floor(x.rec/x.pb):0;const totBul=it=>Math.ceil(Math.round(it.reduce((a,x)=>a+(x.pb>0?x.rec/x.pb:0),0)*100)/100);const fmtB=n=>Number((+n||0).toFixed(2)).toLocaleString('en-US');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),/^(Error|⛔)/.test(t)?7000:2600)}
 let USER=null,NAME='',ISADM=false,LOG={},cur=null,filtered=[],shown=40;
 // Tiendas dirigidas por los datos: E-commerce solo aparece si el recibo trae cantidades en esa columna.
 // Bodega (saldo) solo se muestra: no se surte ni cuenta en el avance.
@@ -2332,7 +2339,8 @@ async function auRun(trs){
     if(extra.length)toAuto(m,extra,false)}
   for(const [id,T] of Object.entries(TG))await psSave(id,T,now);
   await update(R(db,AUB),up);
-  await set(R(db,'meta_v1/consultas_auto_hist/'+now),{ts:now,by:USER,nTr:trs.length,trs:trs.map(m=>m.tr),nuevos,pz,total:Object.values(TG).reduce((a,T)=>a+T.items.length,0)});
+  /* Historial informativo: si no se puede guardar, NO debe cancelar ni mostrar error (la transferencia ya quedó agregada al recibo) */
+  try{await set(R(db,'meta_v1/consultas_auto_hist/'+now),{ts:now,by:USER,nTr:trs.length,trs:trs.map(m=>m.tr),nuevos,pz,total:Object.values(TG).reduce((a,T)=>a+T.items.length,0)})}catch(e){console.warn('historial de traslados',e)}
   toast(`✅ ${trs.length} transferencia(s) agregadas${toRc?` (${toRc} a su recibo de origen)`:''}${Object.keys(TG).length?` · ${nuevos} ítems nuevos en recibos propios (Túnel / Pedidos automáticos)`:''}`)
 }
 function auGoto(id,tr){
@@ -3718,7 +3726,7 @@ const PFB='meta_v1/consultas_proformas';
 async function psSave(id,T,now){
   await set(R(db,'meta_v1/consultas_recs/'+id),{items:T.items,by:USER,ts:now,file:PSEUDO[id],fecha:FECHAS[id]||ymd(now),auto:1});RECS[id]={items:T.items};
   await auPut(T.ab+'/log',T.lg);if(Object.keys(T.dp).length)await auPut(T.ab+'/desp',T.dp);if(Object.keys(T.tb).length)await auPut(T.ab+'/trfb',T.tb);
-  if(!FECHAS[id]){FECHAS[id]=ymd(now);await set(R(db,'meta_v1/consultas_fechas/'+id),FECHAS[id])}
+  if(!FECHAS[id]){FECHAS[id]=ymd(now);try{await set(R(db,'meta_v1/consultas_fechas/'+id),FECHAS[id])}catch(e){console.warn('fecha del recibo',e)}}
   PROV[id]=PSEUDO[id];try{await remove(R(db,'meta_v1/consultas_prog/'+id));await remove(R(db,'meta_v1/consultas_comp/'+id));delete COMP[id]}catch(e){}}
 function pfTpl(){const ej=Object.keys(RECS).filter(id=>!isPs(id)).flatMap(id=>RECS[id].items||[]).filter(x=>x.p).slice(0,3);
   const aoa=[['Producto','Cantidad'],...(ej.length?ej.map(x=>[Number(x.p),1]):[[1637118,1]])];
