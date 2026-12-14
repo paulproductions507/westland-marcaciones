@@ -2138,6 +2138,23 @@ function parseErp(t){
   if(!lines.length){const RX='(?:'+REF+'|(?<!\\d)\\d{3,8}(?!\\d))';
     const ROWP=[new RegExp(`(?<!\\d)(\\d{1,3})\\s(?:(\\d+)\\s-\\s(\\d+)\\s)?(${RX})\\s(?<!\\d)(\\d{7})(?!\\d)\\s(.*?)\\s(?:(-?\\d+)\\s)?PZA\\s(\\d+)(?:\\s(\\d+))?\\s(\\d+\\.\\d+)\\s(\\d+)\\sCOLOR=`,'g'),m=>({ref:m[4],p:m[5],desp:+(m[9]||m[8]),bul:+(m[3]||0)>0?+m[3]-+m[2]+1:0,pr:+m[10],d:m[6]})];
     lines=pick(mk(RX).concat([ROWP]),1)}
+  /* Lector tolerante (corre SIEMPRE y se une a lo anterior). Se ancla en el código de producto de 7 dígitos y lee lo que sigue hasta el
+     próximo código: sirve aunque la referencia sea numérica (000676) en una línea y con letras (TT023M-SY) en otra, aunque la primera línea
+     venga con Desp. = 0, y sin importar el orden en que el PDF entregue COLOR= / TALLAS=. Antes, una sola línea leída por el patrón normal
+     impedía que se probara el resto y las demás referencias desaparecían. */
+  {const an=[...t.matchAll(/(?<![\d.\-])(\d{7})(?![\d.])/g)],l3=[];
+   an.forEach((m,i)=>{const from=m.index+m[0].length,to=i+1<an.length?an[i+1].index:t.length;let seg=t.slice(from,to);
+     const cut=seg.search(/\bTotal:|\bPage\s+\d|AUTORIZADO|\(TRAN\d/i);if(cut>=0)seg=seg.slice(0,cut);
+     const pz=seg.match(/\bPZA\s+((?:-?\d+\s+)*?)(\d+\.\d{1,2})(?!\d)/)||seg.match(/\bPZA\s+(-?\d+(?:\s+-?\d+){0,2})()(?!\d)/);if(!pz)return;
+     const ns=(pz[1]||'').trim().split(/\s+/).filter(Boolean).map(Number);if(!ns.length||ns.some(x=>!isFinite(x)))return;
+     const pre=t.slice(Math.max(i?an[i-1].index+7:0,m.index-90),m.index).trim().split(/\s+/),rf=pre[pre.length-1]||'';
+     const d=seg.slice(0,pz.index).replace(/\b(?:COLOR|TALLAS)=\S*/gi,' ').replace(/\s+-?\d+\s*$/,'').replace(/\s+/g,' ').trim();
+     l3.push({inv:0,sol:ns[0],res:0,ref:/^[A-Z0-9][A-Z0-9\-\/\.]{2,}$/i.test(rf)&&!/=/.test(rf)?rf:'',p:m[1],desp:ns.length>=2?ns[1]:ns[0],bul:0,pr:+pz[2]||0,d,_sol:ns[0]})});
+   if(l3.length){const sm=(L,k)=>L.reduce((a,l)=>a+(l[k]||0),0),tn=tm?tm[1].trim().split(/\s+/).map(Number):[],
+      cuadra=tn.length>=2&&sm(l3,'_sol')===tn[0]&&sm(l3,'desp')===tn[1];
+     if(cuadra){lines=l3.map(l=>{const o=lines.find(x=>x.p===l.p);return o?{...l,bul:o.bul||0,d:l.d||o.d,ref:l.ref||o.ref}:l})}
+     else{const have=new Set(lines.map(l=>l.p)),add=l3.filter(l=>!have.has(l.p));if(add.length)lines=lines.concat(add).sort((a,b)=>t.indexOf(a.p)-t.indexOf(b.p))}
+     lines.forEach(l=>{delete l._sol})}}
   if(rc&&(/^0/.test(rc)||lines.some(l=>l.p===rc||l.ref===rc)))rc='';
   lines.forEach(l=>{l.sol=l.desp});
   const bul=bulF||lines.reduce((a,l)=>a+l.bul,0);
@@ -2180,6 +2197,10 @@ $('recPrf').onclick=()=>openAu('prf');$('recAuto').onclick=()=>openAu('auto');$(
 // Túnel manual: se arma la transferencia a mano (sin PDF) y usa el mismo guardado del túnel
 async function auManualStart(){AU={tr:'',ts:Date.now(),sur:'',surRaw:'',suru:'',org:'BODEGA FRANGIPANI',des:'',nota:'TÚNEL MANUAL',t:'',lines:[],tot:0,src:'tun',det:1,rc:'',bul:0,manual:1,file:'manual'};
   await auLoadDir();const me=UDIR.find(x=>x.u===USER);if(me){AU.suru=me.u;AU.sur=me.n}await auLoadLogs();auRender()}
+// Pedido automático MANUAL (último recurso si el PDF no se lee o la app se cierra): transferencia #, tienda, fecha, surtidor, producto y cantidad
+async function auManualAuto(){AUUP=false;AUCUR='';try{auPaint()}catch(e){}
+  AU={tr:'',ts:Date.now(),sur:'',surRaw:'',suru:'',org:'BODEGA FRANGIPANI',des:'',nota:'PEDIDOS AUTOMÁTICOS',t:'',lines:[],tot:0,src:'auto',det:1,rc:'',bul:0,manual:1,file:'manual',est:''};
+  await auLoadDir();AU.src='auto';auRender();setTimeout(()=>{const i=document.querySelector('#auReview [data-af="tr"]');if(i)i.focus();$('auReview').scrollIntoView({behavior:'smooth',block:'start'})},60)}
 function auFindProd(code){const c=String(code||'').trim();if(!c)return null;const lc=c.toLowerCase(),ids=[...(AU.rc&&RECS[AU.rc]?[AU.rc]:[]),...Object.keys(RECS)];
   for(const id of ids){const x=(RECS[id].items||[]).find(i=>String(i.p)===c||String(i.upc||'')===c||String(i.ref||'').toLowerCase()===lc);if(x)return x}return null}
 function auManualAdd(){const c=($('auMCode')||{}).value||'',q=Math.max(0,parseInt(($('auMQty')||{}).value)||0);
@@ -2229,7 +2250,7 @@ $('auReview').addEventListener('change',async e=>{const d=e.target.dataset;if(!A
 $('auReview').addEventListener('click',async e=>{
   if(AU&&AU.prf)return;
   if(e.target.closest('#auMAdd')){auManualAdd();return}
-  if(e.target.closest('#auCancel')){const m=AU&&AU.manual;AU=null;$('auReview').innerHTML='';if(m)auManualStart();else if(window._auMode==='auto'){auNextReview();if(!AU)auHome()}return}
+  if(e.target.closest('#auCancel')){const m=AU&&AU.manual&&window._auMode!=='auto';AU=null;$('auReview').innerHTML='';if(m)auManualStart();else if(window._auMode==='auto'){auNextReview();if(!AU)auHome()}return}
   const rm=e.target.closest('[data-arm]');if(rm){AU.lines.splice(+rm.dataset.arm,1);auRender();return}
   if(e.target.closest('#auSave'))auSave(e.target.closest('#auSave'))});
 // Recibo ACTIVO (en proceso) con la transferencia ya en curso: bloquea y explica
@@ -2425,6 +2446,7 @@ function auTabs(){
    <button class="btn sm ${AUV==='mine'?'pri':''}" data-aut="mine">👤 Mis transferencias (${fmt(mineP().length)})</button>
    ${ISADM?`<button class="btn sm" data-aut="brm" title="El puente lee distinto según tu rol">🧭 Puente: ${brMode()==='sur'?'Surtidor':'Administrador'}</button>`:''}
    <button class="btn sm ${AUUP?'pri':''}" data-aut="up">⬆ Subir PDF</button>
+   <button class="btn sm" data-aut="man" title="Último recurso: si el PDF no se lee, escribe el número de transferencia, los productos, las cantidades y el surtidor">✍️ Agregar manual</button>
    <button class="btn sm" data-aut="tpn" title="Túnel manual en preparación: avance y Completar">🚇 Túnel manual</button>
    <button class="btn sm" data-aut="ref" title="Actualizar">⟳</button>
    <button class="btn sm" data-aut="bmcopy" title="Copia el código del Puente para pegarlo como marcador en el Chrome" style="margin-left:auto">🔗 Copiar Puente</button><button class="btn sm" data-aut="bmfx" title="Script con botón flotante automático para Firefox (Violentmonkey / Tampermonkey)">🦊 Botón flotante</button></div>`}
@@ -3586,6 +3608,7 @@ box.addEventListener('click',async e=>{
   if(tb){const k=tb.dataset.aut;
     if(k==='adm'||k==='mine'){AUV=k;AUCUR='';auPaint()}
     else if(k==='up'){AUUP=!AUUP;auPaint()}
+    else if(k==='man'){auManualAuto()}
     else if(k==='brm'){const n=brMode()==='sur'?'asg':'sur';try{localStorage.setItem('conBrMode',n)}catch(x){}toast(n==='sur'?'🧭 Puente como SURTIDOR: lee lo despachado (Desp.) y te lo asigna a ti':'🧭 Puente como ADMINISTRADOR: lee Solicitado y Reservado y lo deja por asignar');auPaint()}
     else if(k==='ref'){auHome()}
     else if(k==='tpn'){tpPanel('')}else if(k==='bmcopy'){copyPuente()}else if(k==='bmfx'){copyPuenteFx()}
