@@ -669,7 +669,6 @@ html body #recList>.card.row .btn.sm{padding:5px 10px}
 
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script async src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4.4.1/dist/email.min.js"></script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
 import{getAuth,onAuthStateChanged,signInAnonymously,signOut,signInWithEmailAndPassword}from"https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
@@ -1685,9 +1684,54 @@ function dspPrint(id){const d=DS[id],{it,tb,tp}=dspTotals(d);
 .ptl.r{border-color:#34e08a;background:linear-gradient(180deg,#0d4a2e,#06301d);box-shadow:0 0 14px #34e08a40}.ptl.r .hd{background:linear-gradient(135deg,#34e08a,#0f9d58);color:#03281a;text-shadow:none}.ptl.r .bd{color:#d3f7e3}
 </style><h1>Lista de empaque · ${esc(d.num)}</h1><div>Recibo ${esc(RECIBO)} · ${esc(fdt(d.ts))} · Preparó: ${esc(d.n||d.u)}</div><table><tr><th>Tienda</th><th>Transferencia</th><th class="n">Bultos</th><th class="n">Piezas</th></tr>${it.map(i=>`<tr><td>${esc(LN(i.t))}</td><td>${esc(i.tr||'—')}</td><td class="n">${fmtB(i.b||0)}</td><td class="n">${fmt(i.pz||0)}</td></tr>`).join('')}<tr><th colspan="2">TOTAL</th><th class="n">${fmtB(tb)}</th><th class="n">${fmt(tp)}</th></tr></table><div class="sig"><div>Entregó</div><div>Recibió (Centro de distribución)</div></div>`;
   const w=window.open('','_blank');if(!w){toast('Permite ventanas emergentes para imprimir');return}w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),400)}
-function dspMail(id){const d=DS[id],{it,tb,tp}=dspTotals(d);
-  const lines=[`Lista de empaque ${d.num}`,`Recibo ${RECIBO} · ${fdt(d.ts)}`,'',...it.map(i=>`${LN(i.t)} · Transf. ${i.tr||'—'} · ${fmtB(i.b||0)} bultos · ${fmt(i.pz||0)} pzas`),'',`TOTAL: ${fmtB(tb)} bultos · ${fmt(tp)} pzas`];
-  location.href='mailto:?subject='+encodeURIComponent(`Lista de empaque ${d.num} · Recibo ${RECIBO}`)+'&body='+encodeURIComponent(lines.join('\n'))}
+/* ---------- Correo por Power Automate (mismo puente que RRHH / Marcaciones: Dropbox → flujo → Outlook) ----------
+   Reemplaza a EmailJS y a mailto. Usa la misma configuración de la app de Marcaciones:
+   · meta_v1/email_cfg/flowUrl  → si existe, se llama al flujo HTTP directamente.
+   · si no, meta_v1/dropbox_central/refresh (o localStorage dbx_refresh) → se sube un .json a Dropbox y el flujo "Cuando se crea un archivo" lo envía.
+   El .json es igual al de Marcaciones (to, cc, subject, html, from, fromName, tipo, modo, por) y suma "attachments":[{name,contentBytes(base64)}] para el Excel. */
+const PA_REMITENTE='notificacioneswestland@outlook.com',PA_DBX_KEY='udhdcc2yvnxpqm1';let _paSeq=0,_paTk=null,_paExp=0;
+const paLista=x=>String(x||'').split(/[,;\s]+/).filter(Boolean).join(';');
+async function paToken(){
+  if(_paTk&&Date.now()<_paExp)return _paTk;
+  let rt='';try{rt=localStorage.getItem('dbx_refresh')||''}catch(e){}
+  if(!rt){try{rt=((await get(R(db,'meta_v1/dropbox_central'))).val()||{}).refresh||''}catch(e){}}
+  if(!rt)throw new Error('Dropbox no está conectado (conéctalo en Marcaciones → Panel administrativo → Correo automático)');
+  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:rt,client_id:PA_DBX_KEY})});
+  const j=await r.json();if(!j.access_token)throw new Error(j.error_description||j.error||'Dropbox no dio acceso');
+  _paTk=j.access_token;_paExp=Date.now()+(j.expires_in-60)*1000;return _paTk}
+async function paEnviar(m,etq){
+  etq=etq||'despacho';
+  const payload={to:paLista(m.to),cc:paLista(m.cc),subject:m.subject||'',html:m.html||'',from:PA_REMITENTE,fromName:'Notificaciones Westland',replyTo:'',periodo:m.periodo||'',timestamp:new Date().toLocaleString('es'),tipo:etq,modo:etq,por:NAME||USER||''};
+  if(m.attachments&&m.attachments.length)payload.attachments=m.attachments.map(x=>({Name:x.Name||x.name,ContentBytes:x.ContentBytes||x.contentBytes}));   // llaves tal cual las pide "Enviar correo (V2)" de Outlook
+  if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e}
+  let cfg={};try{cfg=(await get(R(db,'meta_v1/email_cfg'))).val()||{}}catch(e){}
+  if(cfg.flowUrl){
+    let resp;try{resp=await fetch(cfg.flowUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)})}
+    catch(err){const e=new Error('No se recibió confirmación del flujo. Revisa la URL y que el flujo termine con la acción \"Respuesta\"');e.text=e.message;throw e}
+    if(!resp.ok){let t='';try{t=(await resp.text()).slice(0,200)}catch(_){}const e=new Error('El flujo respondió '+resp.status+(t?': '+t:''));e.text=e.message;throw e}
+    return 'flujo'}
+  const n=new Date(),z=x=>String(x).padStart(2,'0'),stamp=`${n.getFullYear()}${z(n.getMonth()+1)}${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}_${++_paSeq}`;
+  const nombre=`RRHH_EMAIL_${etq}_${stamp}.json`;
+  try{const t=await paToken();
+    const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{'Authorization':'Bearer '+t,'Content-Type':'application/octet-stream','Dropbox-API-Arg':JSON.stringify({path:'/'+nombre,mode:'add',autorename:true,mute:true})},body:new Blob([JSON.stringify(payload)],{type:'application/octet-stream'})});
+    if(!r.ok)throw new Error('Dropbox '+r.status+': '+(await r.text()).slice(0,160));
+  }catch(err){const e=new Error('No se pudo subir a Dropbox: '+(err.message||err));e.text=e.message;throw e}
+  return 'dropbox'}
+function dspMail(id){const d=DS[id],{it,tb,tp,tr}=dspTotals(d);
+  let cfg0={};get(R(db,PB+'/cfg')).then(x=>{cfg0=x.val()||{}}).catch(()=>{});
+  ask('Enviar lista de empaque · '+d.num,[{k:'to',label:'Para (separa varios con coma)',type:'text',value:(d.mail&&d.mail.to)||cfg0.to||'',ph:'correo@empresa.com'},{k:'cc',label:'CC (opcional)',type:'text',value:(d.mail&&d.mail.cc)||cfg0.cc||''}],'Enviar',async v=>{
+    const to=(v.to||'').trim(),cc=(v.cc||'').trim();if(!/.+@.+/.test(to)){toast('Escribe un destinatario válido');return false}
+    const th='style=\"background:#06303a;color:#fff;padding:8px 10px;text-align:left;font-size:12px\"',thn='style=\"background:#06303a;color:#fff;padding:8px 10px;text-align:right;font-size:12px\"',td='style=\"padding:7px 10px;border-bottom:1px solid #d9e1e8;font-size:13px\"',tdn='style=\"padding:7px 10px;border-bottom:1px solid #d9e1e8;font-size:13px;text-align:right\"';
+    const html=`<div style=\"font-family:Arial,sans-serif;max-width:720px\"><div style=\"background:#06303a;border-bottom:4px solid #2de2c9;color:#fff;padding:18px 22px\"><div style=\"font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#2de2c9\">Lista de empaque · Logística</div><div style=\"font-size:22px;font-weight:700;margin-top:4px\">${esc(d.num)}</div><div style=\"font-size:12px;opacity:.85;margin-top:4px\">Recibo ${esc(RECIBO)} · ${esc(fdt(d.ts))} · Preparó: ${esc(d.n||d.u||'')}</div></div><table style=\"width:100%;border-collapse:collapse;margin-top:12px\"><tr><th ${th}>Tienda</th><th ${th}>Transferencia</th><th ${thn}>Bultos</th><th ${thn}>Piezas</th></tr>${it.map(i=>`<tr><td ${td}>${esc(LN(i.t))}</td><td ${td}>${esc(i.tr||'—')}</td><td ${tdn}>${fmtB(i.b||0)}</td><td ${tdn}>${fmt(i.pz||0)}</td></tr>`).join('')}<tr><td ${td} colspan=\"2\"><b>TOTAL</b></td><td ${tdn}><b>${fmtB(tb)}</b></td><td ${tdn}><b>${fmt(tp)}</b></td></tr></table></div>`;
+    let att=[];try{const aoa=[['Lista de empaque',d.num],['Recibo',RECIBO],['Fecha',fdt(d.ts)],['Preparó',d.n||d.u],[],['Tienda','Transferencia','Bultos','Piezas','Referencias'],...it.map(i=>[LN(i.t),i.tr||'',i.b||0,i.pz||0,i.rf||0]),['TOTAL','',tb,tp,tr]],wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:16},{wch:18},{wch:10},{wch:10},{wch:12}];XLSX.utils.book_append_sheet(wb,ws,'Lista de empaque');att=[{name:`lista_empaque_${d.num}.xlsx`,contentBytes:XLSX.write(wb,{type:'base64',bookType:'xlsx'})}]}catch(x){att=[]}
+    try{toast('Enviando por Power Automate…');const via=await paEnviar({to,cc,subject:`Lista de empaque ${d.num} · Recibo ${RECIBO}`,html,periodo:d.num,attachments:att},'despacho');
+      try{await update(R(db,PB),{cfg:{to,cc}});await update(R(db,`${DSB}/${id}`),{mail:{to,cc,ts:Date.now(),u:NAME,via}})}catch(x){}
+      toast('✅ Lista de empaque enviada por Power Automate'+(att.length?' con Excel adjunto':''))
+    }catch(err){toast('No se pudo enviar: '+(err.text||err.code||err.message));
+      setTimeout(()=>{if(confirm('El envío automático falló:\n'+(err.text||err.message||'')+'\n\n¿Abrir tu app de correo con el resumen para enviarlo tú mismo?')){
+        const lines=[`Lista de empaque ${d.num}`,`Recibo ${RECIBO} · ${fdt(d.ts)}`,'',...it.map(i=>`${LN(i.t)} · Transf. ${i.tr||'—'} · ${fmtB(i.b||0)} bultos · ${fmt(i.pz||0)} pzas`),'',`TOTAL: ${fmtB(tb)} bultos · ${fmt(tp)} pzas`];
+        location.href='mailto:'+encodeURIComponent(to)+'?'+(cc?'cc='+encodeURIComponent(cc)+'&':'')+'subject='+encodeURIComponent(`Lista de empaque ${d.num} · Recibo ${RECIBO}`)+'&body='+encodeURIComponent(lines.join('\n'))}},300);
+      return false}})}
 
 // ---------- Diferencias (informativo) ----------
 function diffsOf(x){const r=[];for(const t of STORES){const a=x.s[t]||0,s=sur(x.p,t);if((s>0||DSP[x.p])&&s!==a)r.push({t,a,s,d:s-a})}
@@ -5021,6 +5065,7 @@ async function cmpAuto(id){for(let i=0;i<24&&!(EMB[id]&&EMB[id].desp);i++)await 
   let ok=false;for(let i=0;i<3&&!ok;i++){ok=await cmpPublish(id,true);if(!ok)await new Promise(r=>setTimeout(r,1500))}toast(ok?'🛒 Publicado en el portal del comprador':'⚠ No se pudo publicar en el portal; avisa al administrador');
   // Abre solo el mensaje para el comprador (listo para copiar y pegar); espera a que llegue el estado publicado para incluir el link
   for(let i=0;i<12&&!(EMB[id]&&EMB[id].cmp);i++)await new Promise(r=>setTimeout(r,250));
+  if(ok)await embAutoMail(id);   // correo automático (Power Automate) con Excel + PDF del comprador
   try{await cmpMsg(id)}catch(x){}}
 // Publicar por estatus: solo los pendientes de la pestaña (d = despachados, r = recibidos)
 async function cmpGroup(tab){const nm=tab==='r'?'recibidos':'despachados';
@@ -5030,7 +5075,7 @@ async function cmpGroup(tab){const nm=tab==='r'?'recibidos':'despachados';
   let ok=0;for(const [id] of D){toast(`Publicando ${ok+1} de ${D.length}…`);if(await cmpPublish(id,true))ok++}
   toast(`✅ ${ok} de ${D.length} publicados`)}
 function cmpBar(D,tab){if(!ISADM)return'';const nm=tab==='r'?'recibidos':'despachados',pend=D.filter(([id,e])=>cmpPend(e)).length;
-  return `<div class="card" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px"><span class="msg" style="margin:0;flex:1;min-width:150px">🛒 Portal del comprador · ${nm}: <b>${D.length-pend}</b> de ${D.length} al día</span><button class="btn sm pri" data-cmpgrp="${tab}" ${pend?'':'disabled'}>Publicar ${nm}${pend?' ('+pend+')':''}</button><button class="btn sm" data-ecmplink="1">🔗 Copiar link</button><button class="btn sm" data-ecmplink="L">Link largo</button><button class="btn sm" data-clfix="1">🔧 Piezas Cristal</button></div>`}
+  return `<div class="card" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px"><span class="msg" style="margin:0;flex:1;min-width:150px">🛒 Portal del comprador · ${nm}: <b>${D.length-pend}</b> de ${D.length} al día</span><button class="btn sm pri" data-cmpgrp="${tab}" ${pend?'':'disabled'}>Publicar ${nm}${pend?' ('+pend+')':''}</button><button class="btn sm" data-eautocfg="1">⚙ Compradores y correo</button><button class="btn sm" data-ecmplink="1">🔗 Copiar link</button><button class="btn sm" data-ecmplink="L">Link largo</button><button class="btn sm" data-clfix="1">🔧 Piezas Cristal</button></div>`}
 // Mensaje listo para copiar y pegar en el correo al comprador (según estatus y contenido del despacho)
 async function cmpMsg(id){const e=EMB[id];if(!e||!e.desp)return;const c=embCalc(e),rc=cmpRc(e),rec=!!rc;
   let link='';if(e.cmp){try{link=await cmpLink()}catch(x){}}
@@ -5096,37 +5141,78 @@ async function embExcelShare(id,share,o){const e=EMB[id];if(!e)return;o=o||{};
     const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=adj.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500);
     toast('📎 Excel descargado ('+adj.name+'): adjúntalo a tu correo')}
   catch(x){toast('No se pudo preparar el Excel: '+(x.message||x))}}
+/* ---------- Compradores, asistentes y operaciones (correo del despacho) ----------
+   Alex Wasserman: Calzado · Caballeros · Lotes   |   Mario Ortiz: Juguetería · Navidad · Hogar.
+   Para = comprador · CC = SUS asistentes + operaciones + control (Armando y Paul, siempre). Nadie más va en copia. Se edita en «⚙ Compradores y correo» (queda en Firebase). */
+const COMP_DEF={
+  alex:{n:'Alex Wasserman',dp:'Calzado · Caballeros · Lotes',to:'alwasserman@saks.com.pa',cc:'darodriguez@saks.com.pa, yatejada@saks.com.pa, ythompson@saks.com.pa'},
+  mario:{n:'Mario Ortiz',dp:'Juguetería · Navidad · Hogar',to:'mortiz@saks.com.pa',cc:'mpertuz@saks.com.pa, varrocha@saks.com.pa'},
+  ops:'tviquez@saks.com.pa, jdecerega@saks.com.pa, jvergara@saks.com.pa',   // Operaciones (Tony Víquez, Javier De Cerega, Jaime Vergara)
+  ctl:'aalvarado@saks.com.pa, provira@saks.com.pa'};                         // Control: Armando Alvarado y Paul Rovira (juguetería) reciben copia siempre para confirmar que el correo llegó
+async function compCfg(){let g={},last='';try{const c=(await get(R(db,PB+'/cfg'))).val()||{};g=c.comp||{};last=c.lastComp||''}catch(x){}
+  const m=k=>({...COMP_DEF[k],...(g[k]||{})});return{alex:m('alex'),mario:m('mario'),ops:g.ops!=null?g.ops:COMP_DEF.ops,ctl:g.ctl!=null?g.ctl:COMP_DEF.ctl,last}}
+const mailSplit=x=>String(x||'').split(/[,;\s]+/).filter(Boolean);
+const mailUniq=a=>{const v=new Set(),o=[];a.forEach(x=>{const k=x.toLowerCase();if(!v.has(k)){v.add(k);o.push(x)}});return o};
+/* sel: 'alex' | 'mario' | 'ambos'. Si el comprador no tiene correo guardado, sus asistentes pasan a "Para". */
+function compRecip(sel,C,extra){const gs=(sel==='mixto'||sel==='ambos')?['alex','mario']:[sel];let to=[],cc=[];
+  gs.forEach(k=>{const g=C[k]||{},t=mailSplit(g.to),a=mailSplit(g.cc);if(t.length){to=to.concat(t);cc=cc.concat(a)}else to=to.concat(a)});
+  cc=cc.concat(mailSplit(C.ops),mailSplit(C.ctl),mailSplit(extra));to=mailUniq(to);const ts=new Set(to.map(x=>x.toLowerCase()));
+  return{to:to.join(', '),cc:mailUniq(cc).filter(x=>!ts.has(x.toLowerCase())).join(', ')}}
+/* Sugiere el comprador según el departamento de los recibos que viajan en el despacho (Calzado/Caballeros/Lotes = Alex; el resto = Mario; los dos = Mixto) */
+function embCompSug(e){try{const c=embCalc(e),recs=new Set();c.cams.forEach(cm=>cm.pals.forEach(pl=>Object.keys(pl.tfs||{}).forEach(k=>{const r=k.split('__')[0];if(r&&r!=='CL')recs.add(r)})));
+  let al=0,ma=0;recs.forEach(r=>{const d=String((typeof RECDEP!=='undefined'&&RECDEP[r])||'').toUpperCase();if(!d)return;if(/CALZ|CABALL|LOTE/.test(d))al++;else ma++});
+  return al&&ma?'mixto':al?'alex':ma?'mario':''}catch(x){return ''}}
+const COMP_OPTS=C=>[['mario',`${C.mario.n} · ${C.mario.dp}`],['alex',`${C.alex.n} · ${C.alex.dp}`],['mixto','Mixto: Alex Wasserman + Mario Ortiz (un solo correo)']];
+/* Obtiene del portal del comprador (iframe oculto de comprador.html) el Excel y el PDF exactos de sus botones */
+function cmpFiles(id,ms){return new Promise(async res=>{let ifr,done=false,tm;
+  const fin=v=>{if(done)return;done=true;clearTimeout(tm);window.removeEventListener('message',h);try{ifr&&ifr.remove()}catch(e){}res(v)};
+  const h=ev=>{const d=ev.data;if(ev.origin===location.origin&&d&&d.cmpFiles&&d.id===id)fin(d.err?{err:d.err}:d)};
+  window.addEventListener('message',h);tm=setTimeout(()=>fin({err:'tiempo agotado generando el Excel y el PDF'}),ms||70000);
+  try{const tok=await cmpTok();ifr=document.createElement('iframe');ifr.style.cssText='position:fixed;left:-99999px;top:0;width:1280px;height:900px;border:0;visibility:hidden';ifr.src=cmpUrl(tok)+'/'+id+'/auto';document.body.appendChild(ifr)}catch(e){fin({err:e.message||String(e)})}})}
+/* Envío del despacho por Power Automate: aviso en el cuerpo + Excel y PDF del comprador adjuntos */
+async function embEnviarCorreo(id,to,cc,auto,sel){const e=EMB[id];if(!e)return false;const c=embCalc(e);
+  const mx=sel==='mixto'||sel==='ambos',sal=mx?'estimados Alex, Mario y equipos':sel==='alex'?'estimado Alex y equipo':sel==='mario'?'estimado Mario y equipo':'estimado comprador y equipo';
+  toast('Preparando el Excel y el PDF del comprador…','',9000);
+  let files=[],nota='';const r=await cmpFiles(id);
+  if(r&&r.files&&r.files.length)files=r.files;
+  else{try{const adj=await embXlsx(id,e);files=[{name:adj.name,contentBytes:adj.b64}];nota=' (Excel/PDF del comprador no disponibles: '+((r&&r.err)||'sin respuesta')+'; va el Excel del packing list)'}catch(x){files=[]}}
+  const subject=`Despacho ${e.num} · ${c.cams.length} camión(es) · ${c.tb} bultos · ${c.tp} piezas`+(mx?' · Mixto (Alex + Mario)':'');
+  const intro=files.length?`<div style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 12px">Buen día, ${sal}: este despacho${mx?' lleva mercancía de ambos compradores (correo mixto)':''}. Adjuntamos ${files.length>1?'el Excel y el PDF':'el Excel'} con el detalle por producto.</div>`:'';
+  toast('Enviando por Power Automate…');
+  const via=await paEnviar({to,cc,subject,html:intro+embHTML(e),periodo:e.num,attachments:files},'despacho');
+  await update(R(db,PB),{[`emb/${id}/st`]:'enviado',[`emb/${id}/mail`]:{to,cc,ts:Date.now(),u:NAME,adj:files.length,np:1,via,auto:!!auto},'cfg/to':to,'cfg/cc':cc});
+  toast((auto?'✅ Correo del despacho enviado automáticamente':'✅ Correo enviado')+(files.length>1?' con Excel y PDF adjuntos':files.length?' con Excel adjunto':' (sin adjuntos)')+nota,'',7000);return true}
+/* Al completar el despacho (botón Despachar) sale solo, a los destinatarios guardados; si aún no hay, se guardan la primera vez con ✉ Enviar correo */
+async function embAutoMail(id){const e=EMB[id];if(!e||!e.desp)return;
+  const sel=e.envA;
+  if(sel==='ninguno'){toast('✉ Despachado sin correo (así lo elegiste). Cuando quieras, usa «✉ Enviar correo».','',6000);return}
+  if(sel){const C=await compCfg(),r=compRecip(sel,C);
+    if(!/.+@.+/.test(r.to)){toast('⚠ No hay correo guardado para ese comprador: revisa «⚙ Compradores y correo»','err',9000);return}
+    try{await embEnviarCorreo(id,r.to,r.cc,true,sel)}catch(err){toast('⚠ No salió el correo automático: '+(err.text||err.message||err)+' · usa «✉ Enviar correo»','err',9000)}return}
+  let cfg={};try{cfg=(await get(R(db,PB+'/cfg'))).val()||{}}catch(x){}
+  if(cfg.auto===false||!/.+@.+/.test(cfg.to||''))return;
+  if(e.mail&&e.mail.ts&&e.st==='enviado'&&(e.mail.ts>=e.desp.ts))return;
+  try{await embEnviarCorreo(id,cfg.to,cfg.cc||'',true)}catch(err){toast('⚠ No salió el correo automático: '+(err.text||err.message||err)+' · usa «✉ Enviar correo»','err',9000)}}
+function embAutoCfg(){compCfg().then(C=>{
+  const F=(k,l,v,ph)=>({k,label:l,type:'text',value:v||'',ph:ph||''});
+  ask('Compradores y correo del despacho',[
+    F('at',`${C.alex.n} · Para (él/ella)`,C.alex.to,'vacío = van sus asistentes en Para'),F('ac',`${C.alex.n} · asistentes (CC)`,C.alex.cc),
+    F('mt',`${C.mario.n} · Para (él/ella)`,C.mario.to),F('mc',`${C.mario.n} · asistentes (CC)`,C.mario.cc),
+    F('op','Operaciones (CC siempre)',C.ops),F('ct','Control: Armando y Paul (CC siempre)',C.ctl)],'Guardar',async v=>{
+    const L=[v.at,v.ac,v.mt,v.mc,v.op,v.ct].join(' ').split(/[,;\s]+/).filter(Boolean),bad=L.find(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if(bad){toast('Correo no válido: '+bad);return false}
+    const j=x=>mailSplit(x).join(', ');
+    try{await update(R(db,PB),{'cfg/comp/alex/to':j(v.at),'cfg/comp/alex/cc':j(v.ac),'cfg/comp/mario/to':j(v.mt),'cfg/comp/mario/cc':j(v.mc),'cfg/comp/ops':j(v.op),'cfg/comp/ctl':j(v.ct)});toast('✅ Compradores y copias guardados')}catch(err){toast('Error: '+(err.code||err.message));return false}})}).catch(err=>toast('Error: '+(err.code||err.message)))}
 async function embMail(id){
   const e=EMB[id];let bad;try{bad=await embReady(e)}catch(err){toast('Error: '+(err.code||err.message));return}
   if(bad){alert(bad);return}
   if(e.st==='enviado'&&!confirm('Este embarque ya se envió por correo. ¿Enviarlo otra vez?'))return;
   let cfg0={};try{cfg0=(await get(R(db,PB+'/cfg'))).val()||{}}catch(err){}
-  ask('Enviar correo · '+e.num,[{k:'to',label:'Para (separa varios con coma)',type:'text',value:(e.mail&&e.mail.to)||cfg0.to||'',ph:'correo@empresa.com'},{k:'cc',label:'CC (opcional)',type:'text',value:(e.mail&&e.mail.cc)||cfg0.cc||''}],'Enviar',async v=>{
-    const to=(v.to||'').trim(),cc=(v.cc||'').trim();if(!/.+@.+/.test(to)){toast('Escribe un destinatario válido');return false}
-    try{const cs=await get(R(db,'meta_v1/email_cfg'));const cfg=cs.val();if(!cfg||!cfg.serviceId||!cfg.templateId||!cfg.publicKey){toast('Falta configurar EmailJS en Marcaciones');return false}
-      if(typeof emailjs==='undefined'){toast('No cargó EmailJS; revisa la conexión');return false}
-      const c=embCalc(e);emailjs.init(cfg.publicKey);
-      let adj=null;try{toast('Preparando el Excel adjunto…');adj=await embXlsx(id,e);MAILADJ=adj}catch(x2){adj=null;MAILADJ=null}
-      /* Remitente automático: "Notificaciones Westland Outlook" (notificacioneswestland@outlook.com). Reemplaza al servicio viejo de provira@saks.com.pa, que quedó suspendido. */
-      const EMAIL_SERVICE_ID='service_gqk1da3';
-      const P={to_email:to,cc_email:cc,subject:`Despacho ${e.num} · ${c.cams.length} camión(es) · ${c.tb} bultos · ${c.tp} piezas`,html_content:'',message:`Aviso de despacho ${e.num}: ${c.tb} bultos, ${c.tp} piezas, ${c.cams.length} camión(es).`,saludo:'',periodo:e.num,timestamp:new Date().toLocaleString('es')};
-      /* Límite del servicio de correo: ~50 KB por envío (todas las variables juntas). Si el aviso es más grande (muchas tiendas/palets) se parte solo en varios correos "parte i de n". */
-      const LIM=46000,jsz=x=>new TextEncoder().encode(JSON.stringify(x)).length,base=jsz(P);
-      const full=embHTML(e);let parts=[full];
-      if(base+jsz(full)-2>LIM)parts=embHTMLparts(e,LIM-base-400);
-      const np=parts.length;
-      /* Adjunto: variable "packing_xlsx" (data URI). En la plantilla de EmailJS debe existir un adjunto de tipo variable con ese nombre. Solo se intenta si cabe en el límite. */
-      let sinAdj=!adj,adjErr='',extraXl=false;
-      if(adj&&base+jsz(parts[0])-2+adj.uri.length>LIM){sinAdj=true;adjErr='el Excel pesa demasiado para el servicio de correo (límite 50 KB)';extraXl=base+adj.uri.length+900<=LIM}
-      const send=Pp=>emailjs.send(EMAIL_SERVICE_ID,cfg.templateId,Pp);
-      for(let i=0;i<np;i++){
-        if(np>1)toast(`Enviando correo ${i+1} de ${np}…`);
-        const Pp={...P,html_content:parts[i],subject:np>1?P.subject+` · parte ${i+1} de ${np}`:P.subject};
-        if(i===0&&adj&&!sinAdj){try{await send({...Pp,packing_xlsx:adj.uri,packing_name:adj.name})}catch(e1){adjErr=String(e1&&(e1.text||e1.message)||e1||'').slice(0,140);console.warn('EmailJS rechazó el adjunto:',e1);await send(Pp);sinAdj=true}}
-        else await send(Pp);
-        if(i<np-1)await new Promise(r=>setTimeout(r,700))}
-      if(extraXl){try{await send({...P,subject:P.subject+' · Excel',html_content:`<div style="font-family:Arial,sans-serif;font-size:14px">Excel del despacho <b>${esc(e.num)}</b> (detalle por producto).</div>`,packing_xlsx:adj.uri,packing_name:adj.name});sinAdj=false;adjErr=''}catch(x3){adjErr=String(x3&&(x3.text||x3.message)||'').slice(0,100)}}
-      await update(R(db,PB),{[`emb/${id}/st`]:'enviado',[`emb/${id}/mail`]:{to,cc,ts:Date.now(),u:NAME,adj:sinAdj?0:1,np},cfg:{to,cc}});toast((np>1?`✅ Aviso enviado en ${np} correos (era muy extenso para uno solo). `:'')+(sinAdj?(np>1?'':'✅ Correo enviado ')+'SIN Excel'+(adjErr?' · motivo: '+adjErr:' (el servicio no aceptó el Excel)')+' · usa «Correo al comprador» para mandar Excel + PDF':(np>1?'Excel adjunto.':'✅ Correo enviado con Excel adjunto')))
+  const CP=await compCfg();
+  ask('Enviar correo · '+e.num,[{k:'cp',label:'¿A qué comprador se le envía?',type:'select',value:(e.envA&&e.envA!=='ninguno'?e.envA:(embCompSug(e)||CP.last))||'mario',opts:COMP_OPTS(CP).concat([['otro','Otro (escribo los correos abajo)']])},{k:'to',label:'Solo si eliges «Otro»: Para (separa con coma)',type:'text',value:'',ph:'correo@empresa.com'},{k:'cc',label:'CC extra (opcional)',type:'text',value:''}],'Enviar',async v=>{
+    let to,cc;if(v.cp==='otro'){to=(v.to||'').trim();cc=(v.cc||'').trim()}else{const r=compRecip(v.cp,CP,v.cc);to=r.to;cc=r.cc;try{await update(R(db,PB),{'cfg/lastComp':v.cp})}catch(x){}}
+    if(!/.+@.+/.test(to)){toast('No hay destinatario: revisa «⚙ Compradores y correo» o escribe uno en «Otro»');return false}
+    try{await embEnviarCorreo(id,to,cc,false,v.cp==='otro'?'':v.cp)
     }catch(err){toast('No se pudo enviar: '+(err.text||err.code||err.message));
       /* Respaldo: si el servicio automático falla (p. ej. cuenta Outlook suspendida), abre tu app de correo con todo precargado. */
       setTimeout(async()=>{if(confirm('El envío automático falló:\n'+(err.text||err.code||err.message||'')+'\n\n¿Abrir tu app de correo con el resumen y los destinatarios ya cargados para enviarlo tú mismo?')){
@@ -5405,6 +5491,7 @@ $('palwrap').addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.da
 $('palwrap').addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.dataset.escan)return;e.preventDefault();const [eid,cid]=e.target.dataset.escan.split('|'),v=e.target.value;e.target.value='';if(v.trim()){keepScan=eid+'|'+cid;scanQ=scanQ.then(()=>embScan(eid,cid,v)).then(()=>renderPal())}});
 $('palwrap').addEventListener('click',async e=>{
   const po=e.target.closest('[data-po]');if(po){openPal(po.dataset.po);return}
+  const eac=e.target.closest('[data-eautocfg]');if(eac){embAutoCfg();return}
   const c1=e.target.closest('[data-cmpone]');if(c1){e.stopPropagation();c1.disabled=true;if(await cmpPublish(c1.dataset.cmpone))toast('✅ Publicado en el portal del comprador');renderPal();return}
   const cg=e.target.closest('[data-cmpgrp]');if(cg){cmpGroup(cg.dataset.cmpgrp);return}
   const exl=e.target.closest('[data-exl]');if(exl){e.stopPropagation();embExcelShare(exl.dataset.exl,true);return}
@@ -5423,8 +5510,10 @@ $('palwrap').addEventListener('click',async e=>{
   const ed=e.target.closest('[data-edesp]');
   if(ed){const id=ed.dataset.edesp,x=EMB[id];if(!x||x.desp)return;let bad;try{bad=await embReady(x)}catch(err){toast('Error: '+(err.code||err.message));return}
     if(bad){alert('No se puede despachar todavía:\n\n'+bad);return}
-    const c=embCalc(x);if(!confirm(`¿Despachar ${x.num}?\n\n${c.cams.length} camión(es) · ${c.np} palets · ${c.tb} bultos · ${c.tp} piezas\n\nQuedará bloqueado y guardado en el historial de despachados.${x.st==='enviado'?'':'\n(Aún no se ha enviado el correo; podrás enviarlo desde el historial.)'}`))return;
-    try{await update(R(db,`${PB}/emb/${id}`),{desp:{ts:Date.now(),u:USER,n:NAME}});embOpenSet.add(id);pklTab='d';pklSel=id;toast(`✅ ${x.num} despachado y guardado en el historial`);cmpAuto(id)}catch(err){toast('Error: '+(err.code||err.message))}return}
+    const c=embCalc(x),CD=await compCfg();
+    ask('🚚 Despachar '+x.num,[{k:'cp',label:`${c.cams.length} camión(es) · ${c.np} palets · ${c.tb} bultos · ${c.tp} piezas. Quedará bloqueado y guardado en el historial. ¿A qué comprador se le envía el correo? (Si lleva mercancía de Alex y de Mario, elige «Mixto»: sale un solo correo para los dos.)`,type:'select',value:embCompSug(x)||CD.last||'mario',opts:COMP_OPTS(CD).concat([['ninguno','No enviar correo ahora']])}],'🚚 Despachar',async v=>{
+      const sel=v.cp||'mario';
+      try{await update(R(db,`${PB}/emb/${id}`),{desp:{ts:Date.now(),u:USER,n:NAME},envA:sel});if(sel!=='ninguno')await update(R(db,PB),{'cfg/lastComp':sel});embOpenSet.add(id);pklTab='d';pklSel=id;toast(`✅ ${x.num} despachado y guardado en el historial`);cmpAuto(id)}catch(err){toast('Error: '+(err.code||err.message));return false}});return}
   const eu=e.target.closest('[data-eundesp]');
   if(eu){const id=eu.dataset.eundesp,x=EMB[id];if(!x||!x.desp||!ISADM)return;if(!confirm(`¿Revertir el despacho de ${x.num}? Vuelve a la lista de packing list en curso.`))return;
     try{await remove(R(db,`${PB}/emb/${id}/desp`));toast('Despacho revertido')}catch(err){toast('Error: '+(err.code||err.message))}return}

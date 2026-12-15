@@ -299,7 +299,7 @@ async function openPL(id,sec){PLID=id;
   $('app').innerHTML='<div class="card msg">Cargando lista de empaque…</div>';
   try{const v=(await get(ref(db,`${CMPB}/${DK}/pl/${id}`))).val();
     if(!v){fail('Ese lista de empaque ya no está disponible');return}
-    v.num=dn(v.num);PL=v;SN={};(v.stores||[]).forEach(s=>{if(s.t&&s.tn)SN[s.t]=s.tn});ROWS=Object.values(v.rows||{}).map(norm1);SORT={k:'t',d:1};paintPL();if(sec==='mail')mailPrompt();else if(sec&&document.querySelector('#app [data-sec="'+sec+'"]'))hmGo(sec)}
+    v.num=dn(v.num);PL=v;SN={};(v.stores||[]).forEach(s=>{if(s.t&&s.tn)SN[s.t]=s.tn});ROWS=Object.values(v.rows||{}).map(norm1);SORT={k:'t',d:1};paintPL();if(sec==='auto')autoFiles();else if(sec==='mail')mailPrompt();else if(sec&&document.querySelector('#app [data-sec="'+sec+'"]'))hmGo(sec)}
   catch(e){fail('No se pudo abrir ('+(e.code||e.message)+')')}
 }
 const grp=(rows,f)=>{const o={};rows.forEach(r=>{const k=f(r),a=o[k]=o[k]||{k,q:0,l:0,rf:new Set()};a.q+=r.q||0;a.l++;if(r.p)a.rf.add(r.p)});return Object.values(o).sort((a,b)=>b.q-a.q)};
@@ -509,6 +509,15 @@ async function mailFiles(){const b=$('mail'),v=PL;if(!v)return;const t0=b?b.text
     setTimeout(()=>{location.href='mailto:?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(bd)},900)}
   catch(e){alert('No se pudo preparar el correo: '+(e.message||e));lab(t0);if(b)b.disabled=false}}
 
+/* ---------- ENVÍO AUTOMÁTICO (lo abre Consultas en un iframe oculto con #codigo/id/auto) ----------
+   Genera los MISMOS archivos de los botones Excel y PDF y se los devuelve a Consultas (postMessage) para adjuntarlos al correo por Power Automate. */
+async function autoFiles(){const send=o=>{try{parent.postMessage(Object.assign({cmpFiles:1,id:PLID},o),location.origin)}catch(e){}};
+  let eMsg='';window.alert=m=>{eMsg=String(m||'')};
+  try{const fx=await excel(true),fp=pdf(true);if(!fx||!fp){send({err:eMsg||'No se pudieron generar el Excel y el PDF'});return}
+    const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(f)});
+    const {subj,body}=mailText();
+    send({subj,body,files:[{name:fx.name,contentBytes:await b64(fx)},{name:fp.name,contentBytes:await b64(fp)}]})}
+  catch(e){send({err:eMsg||String(e&&e.message||e)})}}
 /* ---------- MENÚ SECTORIZADO + CONFIGURACIÓN DE ANIMACIONES ---------- */
 const HM_ORB='<svg class="hm-orb" viewBox="0 0 120 120" aria-hidden="true"><circle class="o2" cx="60" cy="60" r="50"/><circle class="o1" cx="60" cy="60" r="57"/><circle class="dt" cx="60" cy="3" r="4"/><circle class="dt" cx="19.7" cy="100.3" r="3"/></svg>';
 const HM_ICO={
