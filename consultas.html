@@ -1596,7 +1596,7 @@ async function saveBultos(key){
 
 
 // ---------- Fechas y ventana de captura ----------
-let FDSP={},FECHAS={},askCb=null,dspWhen=null,COMP={},recTab='a',recTmOpen=false,recSort=(()=>{try{return localStorage.getItem('recSort')||'new'}catch(e){return'new'}})(),PROV={},RECDEP={};
+let FDSP={},FECHAS={},askCb=null,askCancel=null,dspWhen=null,COMP={},recTab='a',recTmOpen=false,recSort=(()=>{try{return localStorage.getItem('recSort')||'new'}catch(e){return'new'}})(),PROV={},RECDEP={};
 const nowLocal=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
 const toLocalIn=ts=>{const d=new Date(ts);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
 const fdate=f=>{const d=new Date(f+'T00:00:00');return isNaN(d)?f:d.toLocaleDateString('es',{day:'2-digit',month:'short',year:'numeric'})};
@@ -1629,12 +1629,12 @@ function ageBox(id,done){
   return `<div class="msg" data-agek="p" data-agefrom="${ing}" style="margin:2px 0 0">${ageInner('p',ing,0)}</div>`}
 // Suma un día más cada día, sin recargar la pantalla
 setInterval(()=>{try{document.querySelectorAll('#recList [data-agek]').forEach(el=>{el.innerHTML=ageInner(el.dataset.agek,el.dataset.agefrom,el.dataset.agek==='p'?0:1)})}catch(e){}},300000);
-function ask(title,fields,okTxt,cb){
+function ask(title,fields,okTxt,cb){askCancel=null;
   $('maskBody').innerHTML=`<h2 style="font-size:18px;margin-bottom:4px">${esc(title)}</h2>${fields.map(f=>`<div class="lbl" style="margin-top:12px">${esc(f.label)}</div>${f.type==='select'?`<select class="f" id="ask_${f.k}">${f.opts.map(o=>`<option value="${o[0]}" ${o[0]===f.value?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`:`<input class="f" id="ask_${f.k}" type="${f.type}" value="${esc(f.value||'')}" placeholder="${esc(f.ph||'')}" ${f.list?`list="dl_${f.k}"`:''}>${f.list?`<datalist id="dl_${f.k}">${f.list.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`:''}`}`).join('')}<div style="display:flex;gap:10px;margin-top:16px"><button class="btn" id="askNo" style="flex:1">Cancelar</button><button class="btn pri" id="askOk" style="flex:1">${esc(okTxt)}</button></div>`;
   askCb=cb;$('mask').classList.remove('hide')}
 $('maskBody').addEventListener('click',async e=>{
-  if(e.target.id==='askNo'){$('mask').classList.add('hide');return}
-  if(e.target.id==='askOk'){const vals={};document.querySelectorAll('#maskBody [id^="ask_"]').forEach(i=>vals[i.id.slice(4)]=i.value);e.target.disabled=true;const r=await askCb(vals);e.target.disabled=false;if(r!==false)$('mask').classList.add('hide')}});
+  if(e.target.id==='askNo'){$('mask').classList.add('hide');if(askCancel){const f=askCancel;askCancel=null;f()}return}
+  if(e.target.id==='askOk'){const vals={};document.querySelectorAll('#maskBody [id^="ask_"]').forEach(i=>vals[i.id.slice(4)]=i.value);e.target.disabled=true;const r=await askCb(vals);e.target.disabled=false;if(r!==false){askCancel=null;$('mask').classList.add('hide')}}});
 
 // ---------- Despacho (lista de empaque) ----------
 const dItems=d=>Object.values(d.items||{});
@@ -5163,6 +5163,41 @@ function embCompSug(e){try{const c=embCalc(e),recs=new Set();c.cams.forEach(cm=>
   let al=0,ma=0;recs.forEach(r=>{const d=String((typeof RECDEP!=='undefined'&&RECDEP[r])||'').toUpperCase();if(!d)return;if(/CALZ|CABALL|LOTE/.test(d))al++;else ma++});
   return al&&ma?'mixto':al?'alex':ma?'mario':''}catch(x){return ''}}
 const COMP_OPTS=C=>[['mario',`${C.mario.n} · ${C.mario.dp}`],['alex',`${C.alex.n} · ${C.alex.dp}`],['mixto','Mixto: Alex Wasserman + Mario Ortiz (un solo correo)']];
+/* Reparto del despacho MIXTO: cuánto le corresponde a cada comprador (piezas por departamento del recibo de origen) */
+const compOf=d=>{d=String(d||'').toUpperCase();return !d?'':/CALZ|CABALL|LOTE/.test(d)?'alex':'mario'};
+const DEPSKIP=new Set();   // líneas que el usuario dejó «sin departamento» para este envío
+/* Departamento de una línea del despacho: del recibo (consultas_dep/recibo), del producto, o de la transferencia (consultas_dep/TR-número) */
+function rowDep(r){let key,dep='';
+  if(r.rc){key=String(r.rc);dep=RECDEP[key]||'';if(!dep&&RECS[key]){const it=(RECS[key].items||[]).find(i=>String(i.p)===String(r.p));dep=(it&&it.dep)||''}}
+  else{key='TR-'+(String(r.tr||'').trim()||r.t||'?');dep=RECDEP[key]||''}
+  return{key,dep:DEPSKIP.has(key)?'':dep,rec:!!r.rc}}
+function embReparto(pl){const A={n:0,d:{}},M={n:0,d:{}},U={n:0,d:{}};
+  (pl.rows||[]).forEach(r=>{const q=+r.q||0,x=rowDep(r),w=compOf(x.dep),g=w==='alex'?A:w==='mario'?M:U;g.n+=q;const k=x.dep||'';g.d[k]=(g.d[k]||0)+q});
+  const tot=A.n+M.n+U.n;return tot?{A,M,U,tot}:null}
+/* Recibos / transferencias del despacho que aún no tienen departamento */
+function embDeptosPend(pl){const G={};
+  (pl.rows||[]).forEach(r=>{const x=rowDep(r);if(x.dep||DEPSKIP.has(x.key))return;const g=G[x.key]=G[x.key]||{key:x.key,rec:x.rec,pz:0,r};g.pz+=(+r.q||0)});
+  return Object.values(G).map(g=>{const r=g.r,k=g.key;let lb;
+    if(g.rec){const R0=RECS[k]||{};lb=`Recibo ${k}${R0.oc?' · OC/Doc '+R0.oc:''}${PROV[k]?' · '+PROV[k]:''}${R0.by?' · registró '+R0.by:''}${FECHAS[k]?' · '+FECHAS[k]:''} · ${fmt(g.pz)} pzas`}
+    else lb=`Transferencia ${String(r.tr||'').trim()||'(sin número)'} · ${r.t||''}${r.ty?' · '+r.ty:''} · ${fmt(g.pz)} pzas`;
+    return{key:k,rec:g.rec,label:lb}})}
+/* Modal en vivo: se elige el departamento de cada recibo/transferencia y queda guardado (los recibos, en el mismo lugar que la pantalla de Recibos) */
+function embAskDeptos(pend){return new Promise(res=>{
+  const lista=[...new Set([...Object.values(RECDEP).map(x=>String(x||'').toUpperCase()).filter(Boolean),'JUGUETERIA','NAVIDAD','HOGAR','CALZADO','CABALLERO','LOTES'])].sort((a,b)=>a.localeCompare(b,'es')),
+    opts=[['','— Elegir departamento —'],...lista.map(x=>[x,x]),['__NONE__','Sin departamento (no asignar)']];
+  ask('Departamento antes de enviar · despacho mixto',pend.map((p,i)=>({k:'d'+i,label:p.label,type:'select',value:'',opts})),'Guardar y enviar',async v=>{
+    if(pend.some((p,i)=>!v['d'+i])){toast('Elige un departamento para cada línea (o «Sin departamento»)');return false}
+    try{for(let i=0;i<pend.length;i++){const d=v['d'+i],k=pend[i].key;
+      if(d==='__NONE__')DEPSKIP.add(k);else{await set(R(db,'meta_v1/consultas_dep/'+k),d);RECDEP[k]=d}}}
+    catch(err){toast('No se pudo guardar: '+(err.code||err.message));return false}
+    res(true)});
+  askCancel=()=>res(false)})}
+function embRepartoHTML(R,C){const pc=n=>R.tot?(Math.round(n*1000/R.tot)/10).toFixed(1):'0.0',
+  td='style="padding:9px 10px;border-bottom:1px solid #d9e1e8;font-size:13px;vertical-align:top"',tn='style="padding:9px 10px;border-bottom:1px solid #d9e1e8;font-size:13px;text-align:right;vertical-align:top;white-space:nowrap"',
+  th='style="background:#06303a;color:#fff;padding:8px 10px;text-align:left;font-size:12px"',thn='style="background:#06303a;color:#fff;padding:8px 10px;text-align:right;font-size:12px"',
+  det=g=>Object.entries(g.d).filter(([k,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${esc(k||'Sin departamento')}: ${fmt(v)}`).join(' · '),
+  row=(nom,g,sub)=>g.n>0?`<tr><td ${td}><b>${esc(nom)}</b><div style="font-size:11px;color:#5b6b78;margin-top:2px">${sub||det(g)}</div></td><td ${tn}><b>${fmt(g.n)}</b> pzas</td><td ${tn}>${pc(g.n)}%</td></tr>`:'';
+  return `<div style="font-family:Arial,sans-serif;max-width:720px;margin:0 0 14px"><div style="border-left:4px solid #2de2c9;padding:2px 10px;font-size:15px;font-weight:700;color:#06303a;margin-bottom:6px">Reparto por comprador · piezas</div><table style="width:100%;border-collapse:collapse"><tr><th ${th}>Comprador</th><th ${thn}>Le corresponde</th><th ${thn}>%</th></tr>${row(C.alex.n,R.A)}${row(C.mario.n,R.M)}${row('Sin departamento asignado',R.U,'Clientes u otros sin departamento en el recibo de origen')}<tr><td ${td}><b>TOTAL</b></td><td ${tn}><b>${fmt(R.tot)}</b> pzas</td><td ${tn}>100%</td></tr></table></div>`}
 /* Obtiene del portal del comprador (iframe oculto de comprador.html) el Excel y el PDF exactos de sus botones */
 function cmpFiles(id,ms){return new Promise(async res=>{let ifr,done=false,tm;
   const fin=v=>{if(done)return;done=true;clearTimeout(tm);window.removeEventListener('message',h);try{ifr&&ifr.remove()}catch(e){}res(v)};
@@ -5172,6 +5207,11 @@ function cmpFiles(id,ms){return new Promise(async res=>{let ifr,done=false,tm;
 /* Envío del despacho por Power Automate: aviso en el cuerpo + Excel y PDF del comprador adjuntos */
 async function embEnviarCorreo(id,to,cc,auto,sel){const e=EMB[id];if(!e)return false;const c=embCalc(e);
   const mx=sel==='mixto'||sel==='ambos',sal=mx?'estimados Alex, Mario y equipos':sel==='alex'?'estimado Alex y equipo':sel==='mario'?'estimado Mario y equipo':'estimado comprador y equipo';
+  let reparto='';
+  if(mx){toast('Revisando los departamentos del despacho…','',5000);const pl=await cmpBuild(id,e);
+    for(let g=0;g<3;g++){const pend=embDeptosPend(pl);if(!pend.length)break;
+      if(!await embAskDeptos(pend)){const er=new Error('Envío mixto cancelado: faltó asignar el departamento de '+pend.length+' línea(s). Vuelve a enviar con «✉ Enviar correo».');er.text=er.message;er.cancel=true;throw er}}
+    const Rp=embReparto(pl);if(Rp)reparto=embRepartoHTML(Rp,await compCfg())}
   toast('Preparando el Excel y el PDF del comprador…','',9000);
   let files=[],nota='';const r=await cmpFiles(id);
   if(r&&r.files&&r.files.length)files=r.files;
@@ -5179,7 +5219,7 @@ async function embEnviarCorreo(id,to,cc,auto,sel){const e=EMB[id];if(!e)return f
   const subject=`Despacho ${e.num} · ${c.cams.length} camión(es) · ${c.tb} bultos · ${c.tp} piezas`+(mx?' · Mixto (Alex + Mario)':'');
   const intro=files.length?`<div style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 12px">Buen día, ${sal}: este despacho${mx?' lleva mercancía de ambos compradores (correo mixto)':''}. Adjuntamos ${files.length>1?'el Excel y el PDF':'el Excel'} con el detalle por producto.</div>`:'';
   toast('Enviando por Power Automate…');
-  const via=await paEnviar({to,cc,subject,html:intro+embHTML(e),periodo:e.num,attachments:files},'despacho');
+  const via=await paEnviar({to,cc,subject,html:intro+reparto+embHTML(e),periodo:e.num,attachments:files},'despacho');
   await update(R(db,PB),{[`emb/${id}/st`]:'enviado',[`emb/${id}/mail`]:{to,cc,ts:Date.now(),u:NAME,adj:files.length,np:1,via,auto:!!auto},'cfg/to':to,'cfg/cc':cc});
   toast((auto?'✅ Correo del despacho enviado automáticamente':'✅ Correo enviado')+(files.length>1?' con Excel y PDF adjuntos':files.length?' con Excel adjunto':' (sin adjuntos)')+nota,'',7000);return true}
 /* Al completar el despacho (botón Despachar) sale solo, a los destinatarios guardados; si aún no hay, se guardan la primera vez con ✉ Enviar correo */
@@ -5213,7 +5253,7 @@ async function embMail(id){
     let to,cc;if(v.cp==='otro'){to=(v.to||'').trim();cc=(v.cc||'').trim()}else{const r=compRecip(v.cp,CP,v.cc);to=r.to;cc=r.cc;try{await update(R(db,PB),{'cfg/lastComp':v.cp})}catch(x){}}
     if(!/.+@.+/.test(to)){toast('No hay destinatario: revisa «⚙ Compradores y correo» o escribe uno en «Otro»');return false}
     try{await embEnviarCorreo(id,to,cc,false,v.cp==='otro'?'':v.cp)
-    }catch(err){toast('No se pudo enviar: '+(err.text||err.code||err.message));
+    }catch(err){if(err&&err.cancel){toast(err.text,'err',8000);return false}toast('No se pudo enviar: '+(err.text||err.code||err.message));
       /* Respaldo: si el servicio automático falla (p. ej. cuenta Outlook suspendida), abre tu app de correo con todo precargado. */
       setTimeout(async()=>{if(confirm('El envío automático falló:\n'+(err.text||err.code||err.message||'')+'\n\n¿Abrir tu app de correo con el resumen y los destinatarios ya cargados para enviarlo tú mismo?')){
         await embMailManual(e,to,cc);
