@@ -766,6 +766,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
             <div class="fg2">
               <div class="fg"><label>Nombre</label><input class="fc" id="u-nombre"></div>
               <div class="fg"><label>Usuario (login)</label><input class="fc" id="u-user"></div>
+              <div class="fg"><label>Contraseña inicial (usuario nuevo)</label><input class="fc" id="u-pass" type="text" autocomplete="off" placeholder="Vacía = se genera una automática (mín. 6)"></div>
               <div class="fg"><label>Cédula</label><input class="fc" id="u-ced"></div>
               <div class="fg"><label>Email (opcional, solo referencia admin)</label><input class="fc" id="u-email" placeholder="Déjalo en blanco — el colaborador guarda su correo real en su Perfil"></div>
               <div class="fg"><label>Rol</label><select class="fc" id="u-rol"><option value="Colaborador">Colaborador</option><option value="Gerente">Gerente</option><option value="Administrador">Administrador</option></select></div>
@@ -5013,7 +5014,7 @@ document.addEventListener('click', function(e){
 window.editUser=async function(userKey){
   if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede editar usuarios','err');return;}
   const users=await getUsers();const u=users[userKey];if(!u)return;
-  el('u-nombre').value=u.nombre||'';el('u-user').value=u.user||'';
+  el('u-nombre').value=u.nombre||'';el('u-user').value=u.user||'';if(el('u-pass'))el('u-pass').value='';
   el('u-ced').value=u.cedula||'';el('u-email').value=u.email||'';
   el('u-rol').value=u.rol||'Colaborador';
   el('u-sinacum').checked=!!u.sinAcumulado;
@@ -9823,7 +9824,7 @@ el('u-pf-on').addEventListener('change',()=>{el('u-pf-row').style.display=el('u-
 
 // ── USUARIOS: modal "Nuevo usuario / Editar usuario" ──────────────────────────────────────────
 function clearUserForm(){
-  ['u-nombre','u-user','u-ced','u-email','u-tr','u-td','u-tf','u-te','u-finicio'].forEach(id=>{if(el(id))el(id).value='';});
+  ['u-nombre','u-user','u-pass','u-ced','u-email','u-tr','u-td','u-tf','u-te','u-finicio'].forEach(id=>{if(el(id))el(id).value='';});
   if(el('u-rol'))el('u-rol').value='Colaborador';
   el('u-te-on').checked=false;el('u-te-row').style.display='none';el('u-pf-on').checked=false;el('u-pf-row').style.display='none';el('u-sinacum').checked=false;
   document.querySelectorAll('.u-pf-dia').forEach(cb=>cb.checked=false);PF_FECHAS=[];try{renderPfFechas();}catch(e){}
@@ -9851,6 +9852,23 @@ el('btn-save-user').addEventListener('click',async()=>{
   const nombre=el('u-nombre').value.trim(),user=el('u-user').value.trim();
   if(!nombre||!user){toast('Nombre y usuario obligatorios','err');return;}
   const existentes=await getUsers();const prev=existentes[user]||{};
+  // Cuenta de acceso (Firebase Auth): se crea sola con una app secundaria, sin cerrar la sesión del admin.
+  // Usuario nuevo -> siempre se crea. Usuario existente -> solo si se escribe una contraseña (para los que quedaron sin acceso).
+  let passInfo='';
+  const passIn=(el('u-pass')?.value||'').trim(),esNuevo=!existentes[user];
+  if(esNuevo||passIn){
+    if(passIn&&passIn.length<6){toast('La contraseña debe tener al menos 6 caracteres','err');return;}
+    const pass=passIn||Array.from(crypto.getRandomValues(new Uint32Array(8)),n=>n%10).join('');
+    const bsv=el('btn-save-user');bsv.disabled=true;
+    try{
+      const sec=initializeApp(FB,'usr'+Date.now()),a2=getAuth(sec);
+      await createUserWithEmailAndPassword(a2,u2e(user),pass);await signOut(a2);
+      passInfo=`Usuario: ${user}\nContraseña: ${pass}`;
+    }catch(e){
+      if(e.code==='auth/email-already-in-use')passInfo='YA_TENIA';
+      else{toast('⛔ No se pudo crear el acceso: '+(e.code||e.message),'err',6000);console.error(e);return;}
+    }finally{bsv.disabled=false;}
+  }
   const especialOn=el('u-te-on').checked;
   const finicio=el('u-finicio').value||'';
   const pfOn=el('u-pf-on').checked;
@@ -9870,7 +9888,10 @@ el('btn-save-user').addEventListener('click',async()=>{
       await saveSemActivosRemote([...activos,user]);
     }
   }catch(e){}
-  toast('Usuario guardado ✓','ok');['u-nombre','u-user','u-ced','u-email','u-tr','u-td','u-tf','u-te','u-finicio'].forEach(id=>el(id).value='');el('u-te-on').checked=false;el('u-te-row').style.display='none';el('u-pf-on').checked=false;el('u-pf-row').style.display='none';el('u-sinacum').checked=false;document.querySelectorAll('.u-pf-dia').forEach(cb=>cb.checked=false);refreshUI();closeUserModal();
+  toast('Usuario guardado ✓','ok');['u-nombre','u-user','u-pass','u-ced','u-email','u-tr','u-td','u-tf','u-te','u-finicio'].forEach(id=>el(id).value='');el('u-te-on').checked=false;el('u-te-row').style.display='none';el('u-pf-on').checked=false;el('u-pf-row').style.display='none';el('u-sinacum').checked=false;document.querySelectorAll('.u-pf-dia').forEach(cb=>cb.checked=false);refreshUI();closeUserModal();
+  if(passInfo==='YA_TENIA')toast('Ese usuario ya tenía acceso; su contraseña no se cambió','ok',5000);
+  else if(passInfo){try{await navigator.clipboard.writeText(passInfo)}catch(_){}
+    alert(`Usuario creado y listo para iniciar sesión\n\n${passInfo}\n\nEntrégaselos a la persona (ya se copiaron al portapapeles). La contraseña no se vuelve a mostrar; ella puede cambiarla desde su perfil.`);}
 });
 
 // ── COLABORADORES TEMPORALES ───────────────────────────────────────────
