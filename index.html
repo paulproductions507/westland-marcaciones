@@ -838,13 +838,23 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
                 <label for="u-otp-on" style="font-size:13px;font-weight:700;color:var(--mt);text-transform:none;letter-spacing:0">🏢 Otra planilla (sin pago en este departamento)</label>
               </div>
               <div id="u-otp-row" style="display:none">
-                <div style="font-size:11px;color:var(--mt);margin-bottom:7px">En las fechas marcadas, si el usuario no tiene marcación aquí, en los reportes (Vista Semanal, RRHH y correos) aparece el nombre de la planilla en vez de "Ausente". No genera pago ni descuento.</div>
+                <div style="font-size:11px;color:var(--mt);margin-bottom:7px">En los días fijos de la semana y fechas marcadas (salvo las excepciones), si el usuario no tiene marcación aquí, en los reportes (Vista Semanal, RRHH y correos) aparece el nombre de la planilla en vez de "Ausente". No genera pago ni descuento.</div>
                 <div class="fg" style="margin-bottom:8px"><label>Nombre que se muestra</label><input class="fc" id="u-otp-nom" type="text" placeholder="GPH" maxlength="20"></div>
+                <div style="font-size:11px;font-weight:700;color:var(--mt);margin-bottom:4px">📅 Días fijos de la semana en esa planilla (por defecto Lun–Vie)</div>
+                <div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:8px"><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="1" style="width:auto">Lun</label><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="2" style="width:auto">Mar</label><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="3" style="width:auto">Mié</label><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="4" style="width:auto">Jue</label><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="5" style="width:auto">Vie</label><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="6" style="width:auto">Sáb</label><label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" class="u-otp-dia" value="0" style="width:auto">Dom</label></div>
+                <div style="font-size:11px;color:var(--mt);margin-bottom:4px">Fechas puntuales extra en esa planilla (opcional):</div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                   <input type="date" id="u-otp-fec" class="fc" style="flex:1;min-width:130px">
                   <button type="button" id="u-otp-fec-add" class="btn" style="padding:7px 12px">➕ Agregar</button>
                 </div>
                 <div id="u-otp-fec-list" style="margin-top:6px"></div>
+                <div style="margin-top:10px;font-size:11px;font-weight:700;color:var(--mt)">✅ Excepciones: días que SÍ trabaja aquí (ej. puente o día libre en la otra planilla)</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">
+                  <input type="date" id="u-otp-exc" class="fc" style="flex:1;min-width:130px">
+                  <label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="u-otp-exc-sem" style="width:auto">Semana completa</label>
+                  <button type="button" id="u-otp-exc-add" class="btn" style="padding:7px 12px">➕ Agregar</button>
+                </div>
+                <div id="u-otp-exc-list" style="margin-top:6px"></div>
               </div>
             </div>
             <div style="margin-top:10px;background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);padding:10px 11px">
@@ -1482,6 +1492,7 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
               </div>
               <button class="btn bp bsm" id="btn-rrhh-enviar-previo" style="width:auto;margin-right:8px">📤 Enviar correo PREVIO</button>
               <button class="btn bg bsm" id="btn-rrhh-enviar-oficial" style="width:auto">📬 Enviar correo OFICIAL</button>
+              <button class="btn bg bsm" id="btn-rrhh-guardar-dest" style="width:auto;margin-left:8px">💾 Guardar destinatarios</button>
               <div id="rrhh-enviar-status" style="font-size:12px;color:var(--mt);margin-top:8px"></div>
               <div style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <button class="btn bg bsm" id="btn-dbx" style="width:auto">🔗 Conectar Dropbox</button>
@@ -5027,7 +5038,7 @@ window.editUser=async function(userKey){
   const pf=u.pagoFijo||{};PF_FECHAS=Array.isArray(pf.fechas)?pf.fechas.filter(x=>x&&x.fecha).map(x=>({...x})):[];const pfOn=!!(pf.activo&&((Array.isArray(pf.dias)&&pf.dias.length)||PF_FECHAS.length));try{renderPfFechas();}catch(e){}
   el('u-pf-on').checked=pfOn;el('u-pf-row').style.display=pfOn?'block':'none';
   document.querySelectorAll('.u-pf-dia').forEach(cb=>{cb.checked=pfOn&&Array.isArray(pf.dias)&&pf.dias.includes(parseInt(cb.value));});
-  {const op=u.otraPlanilla||{};OTP_FECHAS=Array.isArray(op.fechas)?op.fechas.filter(Boolean):[];const opOn=!!(op.activo&&OTP_FECHAS.length);el('u-otp-on').checked=opOn;el('u-otp-row').style.display=opOn?'block':'none';el('u-otp-nom').value=op.nombre||'';try{renderOtpFechas();}catch(e){}}
+  {const op=u.otraPlanilla||{};OTP_FECHAS=Array.isArray(op.fechas)?op.fechas.filter(Boolean):[];OTP_EXC=Array.isArray(op.excepciones)?op.excepciones.filter(Boolean):[];const opDias=Array.isArray(op.dias)?op.dias:[];document.querySelectorAll('.u-otp-dia').forEach(cb=>cb.checked=opDias.includes(parseInt(cb.value)));const opOn=!!(op.activo&&(OTP_FECHAS.length||opDias.length));el('u-otp-on').checked=opOn;el('u-otp-row').style.display=opOn?'block':'none';el('u-otp-nom').value=op.nombre||'';try{renderOtpFechas();renderOtpExc();}catch(e){}}
   if(el('u-finicio'))el('u-finicio').value=u.fechaInicio||'';
   loadBitacora(userKey);
   openUserModal('Editar usuario · '+(u.nombre||userKey));
@@ -5474,7 +5485,7 @@ el('btn-save-email').addEventListener('click',async()=>{
     if(!cfg.autoCustomDesde||!cfg.autoCustomHasta){toast('Selecciona las fechas "Desde" y "Hasta" personalizadas','err');return;}
     if(cfg.autoCustomHasta<cfg.autoCustomDesde){toast('"Hasta" no puede ser anterior a "Desde"','err');return;}
   }
-  try{await set(R(db,EMCFG),cfg);try{localStorage.setItem('wl_ejs',JSON.stringify(cfg));}catch(e){}toast('Configuración guardada ✓','ok');startAutoSched(cfg);}catch(e){toast('Error','err');}
+  try{const _pv=(await get(R(db,EMCFG))).val()||{};cfg.rrhhPara=_pv.rrhhPara||'';cfg.rrhhCc=_pv.rrhhCc||'';await set(R(db,EMCFG),cfg);try{localStorage.setItem('wl_ejs',JSON.stringify(cfg));}catch(e){}toast('Configuración guardada ✓','ok');startAutoSched(cfg);}catch(e){toast('Error','err');}
 });
 el('btn-test-email').addEventListener('click',async()=>{
   const cfg={flowUrl:el('ejs-url').value.trim(),para:el('em-para').value.trim(),cc:el('em-cc').value.trim()};
@@ -6101,7 +6112,7 @@ async function sendEmailReport(tipo,periodo,cfgOverride){
       if(cfg.modoArchivo&&cfg._via==='dropbox')toast('☁️ Subido a Dropbox. En 1–2 min el flujo envía el correo a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',9000);
       else if(cfg.modoArchivo)toast('📥 Archivo descargado. Súbelo a la carpeta de Dropbox (Apps/WestlandPuenteJSON) y el flujo enviará el correo a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',12000);
       else toast('✅ Enviado a '+cfg.para+' · '+desde+'→'+hasta+tag,'ok',6000);
-      await addLog('Correo '+tipo+': '+cfg.para+' '+desde+'→'+hasta+tag);
+      await addLog('Correo '+tipo+': '+cfg.para+' '+desde+'→'+hasta+tag);return true;
     }
     else{toast('No se pudo enviar. Verifica el flujo de Power Automate.','err');}
   }catch(e){console.error(e);toast('Error: '+(e.text||e.message||'revisa el flujo de Power Automate'),'err',6000);}
@@ -8023,7 +8034,11 @@ function calcularAcumuladoSemana(dias,user){
 // Otra planilla (ej. GPH): devuelve el nombre a mostrar si esa fecha corresponde a otra planilla, o null.
 function otraPlanillaDe(uObj,k){
   const o=uObj&&uObj.otraPlanilla;if(!o||!o.activo)return null;
-  return Array.isArray(o.fechas)&&o.fechas.includes(k)?(o.nombre||'GPH'):null;
+  const nom=o.nombre||'GPH';
+  if(Array.isArray(o.excepciones)&&o.excepciones.includes(k))return null; // día que SÍ trabaja aquí
+  if(Array.isArray(o.fechas)&&o.fechas.includes(k))return nom;
+  if(Array.isArray(o.dias)&&o.dias.length&&o.dias.includes(new Date(k+'T00:00:00').getDay()))return nom; // días fijos de la semana
+  return null;
 }
 function pagoFijoDelDia(uObj,dowNum,isFer,k){
   const pf=uObj&&uObj.pagoFijo;
@@ -8132,7 +8147,7 @@ async function renderVistaSemanal(refDate,hastaDate){
   // Aplicar el filtro de "Usuarios a mostrar esta semana" (checkboxes guardados). Array vacío
   // guardado significa "todos" — si no, solo se muestran los usuarios marcados.
   const activosSel=await loadSemActivos();
-  const userList=activosSel.length?userList0.filter(u=>activosSel.includes(u.user)||pfActivoRango(u,isoList,dias)):userList0;
+  const userList=activosSel.length?userList0.filter(u=>activosSel.includes(u.user)):userList0;
   const fs=await get(R(db,FER));const feriados=fs.exists()?Object.values(fs.val()).map(f=>f.fecha):[];
   const almGlobal=await loadAlmuerzoGlobal();
   // Días libres programados del rango (para mostrar la columna y marcar "Libre" a cada persona)
@@ -8374,7 +8389,7 @@ async function buildRRHHData(desde,hasta){
   // Reutiliza la misma selección de "usuarios activos" guardada por la Vista Semanal, para que
   // ambas vistas muestren siempre el mismo grupo de colaboradores sin configurarlo dos veces.
   const activosSel=await loadSemActivos();
-  const userList=activosSel.length?userList0.filter(u=>activosSel.includes(u.user)||pfActivoRango(u,isoList,dias)):userList0;
+  const userList=activosSel.length?userList0.filter(u=>activosSel.includes(u.user)):userList0;
   const diasVis=isoList.map((k,i)=>({k,i,d:dias[i],etq:ETQ_DOW[dias[i].getDay()]}))
     .filter(({k,d})=>feriados.includes(k)||userList.some(u=>(libresRango[k]||{})[u.user]||(histByDay[k]||[]).some(m=>m.user===u.user)
       ||pfAplicaDia(u,k,d.getDay())));
@@ -8608,6 +8623,7 @@ async function buildCruceDias(){
   return salida;
 }
 async function renderVistaRRHH(desde,hasta){
+  cargarRrhhDest();
   const c=el('rrhh-tabla');if(!c)return;
   c.innerHTML='<div style="color:var(--mt);font-size:13px;padding:10px">Cargando...</div>';
   if(!desde){const lun=getLunesDeSemana(null);desde=isoD(lun);hasta=isoD(isoDateAdd(lun,6));}
@@ -8983,6 +8999,7 @@ async function enviarRRHH(modo){
   if(hasta<desde){toast('La fecha "Hasta" no puede ser anterior a "Desde"','err');return;}
   const para=el('rrhh-para').value.trim(),cc=el('rrhh-cc').value.trim();
   if(!para){toast('Indica un correo destino','err');return;}
+  guardarRrhhDest(true);
   const st=el('rrhh-enviar-status');if(st)st.textContent='Enviando...';
   try{
     let cfg={};try{const s=await get(R(db,EMCFG));cfg=s.exists()?s.val():{};}catch(e){}
@@ -8993,6 +9010,25 @@ async function enviarRRHH(modo){
 }
 el('btn-rrhh-enviar-previo')?.addEventListener('click',()=>enviarRRHH('previo'));
 el('btn-rrhh-enviar-oficial')?.addEventListener('click',()=>enviarRRHH('oficial'));
+// Destinatarios predeterminados de RRHH (se guardan en Firebase: valen para todos los administradores)
+async function cargarRrhhDest(){try{const c=(await get(R(db,EMCFG))).val()||{};if(el('rrhh-para')&&!el('rrhh-para').value)el('rrhh-para').value=c.rrhhPara||'';if(el('rrhh-cc')&&!el('rrhh-cc').value)el('rrhh-cc').value=c.rrhhCc||'';}catch(e){}}
+async function guardarRrhhDest(silent){const para=el('rrhh-para').value.trim(),cc=el('rrhh-cc').value.trim();if(!para){if(!silent)toast('Escribe al menos el correo destino','err');return false;}
+  try{await update(R(db,EMCFG),{rrhhPara:para,rrhhCc:cc});if(!silent)toast('Destinatarios de RRHH guardados ✓ (quedan como predeterminados)','ok');return true;}catch(e){if(!silent)toast('No se pudo guardar los destinatarios','err');return false;}}
+el('btn-rrhh-guardar-dest')?.addEventListener('click',()=>guardarRrhhDest(false));
+// Envío automático SIN pantalla: lo invoca el ejecutor programado (rrhh-auto). Usa los destinatarios guardados,
+// calcula la semana actual (lun–dom) y evita duplicados con una marca en Firebase.
+window.__autoRRHH=async function(modo){
+  for(let i=0;i<120&&!CU;i++)await new Promise(r=>setTimeout(r,500));
+  if(!CU)throw new Error('El usuario automático no pudo iniciar sesión');
+  const cfg=(await get(R(db,EMCFG))).val()||{};
+  if(!cfg.rrhhPara)throw new Error('Faltan los destinatarios de RRHH guardados en la app');
+  const lun=getLunesDeSemana(null),desde=isoD(lun),hasta=isoD(isoDateAdd(lun,6)),mk=`${META}/rrhh_auto/${desde}_${modo}`;
+  if((await get(R(db,mk))).exists())return'YA_ENVIADO';
+  if(!cfg.flowUrl)cfg.modoArchivo=true;
+  const ok=await sendEmailReport('rrhh','custom',{...cfg,para:cfg.rrhhPara,cc:cfg.rrhhCc||'',testDesde:desde,testHasta:hasta,modoRRHH:modo});
+  if(!ok)throw new Error('No se pudo enviar el correo '+modo);
+  await set(R(db,mk),{ts:Date.now(),por:CU});return'OK '+desde+' '+modo;
+};
 
 // ── ✅ APROBAR FALTANTE → HORAS POR REPONER ─────────────────────────────────────────────────────
 // Cualquier faltante (tardanza, salida temprano, almuerzo largo…) que hoy se descuenta en Vista Semanal o
@@ -9802,7 +9838,7 @@ el('u-pf-fec-add')?.addEventListener('click',()=>{
   PF_FECHAS=PF_FECHAS.filter(y=>y.fecha!==f);PF_FECHAS.push(t>0?{fecha:f,tarifa:t}:{fecha:f});
   el('u-pf-fec').value='';el('u-pf-fec-t').value='';renderPfFechas();
 });
-let OTP_FECHAS=[];
+let OTP_FECHAS=[],OTP_EXC=[];
 function renderOtpFechas(){
   const c=el('u-otp-fec-list');if(!c)return;c.innerHTML='';
   OTP_FECHAS.slice().sort().forEach(f=>{
@@ -9814,12 +9850,34 @@ function renderOtpFechas(){
     d.appendChild(sp);d.appendChild(b);c.appendChild(d);
   });
 }
+function renderOtpExc(){
+  const c=el('u-otp-exc-list');if(!c)return;c.innerHTML='';
+  const DN=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  OTP_EXC.slice().sort().forEach(f=>{
+    const d=document.createElement('div');
+    d.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:var(--sf);border:1px solid var(--bd);border-radius:6px;margin-bottom:4px;font-size:12px';
+    const sp=document.createElement('span');sp.textContent=`✅ ${f} (${DN[new Date(f+'T00:00:00').getDay()]})`;
+    const b=document.createElement('button');b.type='button';b.textContent='✕';b.style.cssText='background:transparent;border:none;color:#ff6b6b;font-size:14px;cursor:pointer';
+    b.addEventListener('click',()=>{OTP_EXC=OTP_EXC.filter(y=>y!==f);renderOtpExc();});
+    d.appendChild(sp);d.appendChild(b);c.appendChild(d);
+  });
+}
+el('u-otp-exc-add')?.addEventListener('click',()=>{
+  const f=el('u-otp-exc').value;if(!f){toast('Elige la fecha','err');return;}
+  const lista=[];
+  if(el('u-otp-exc-sem')?.checked){const d0=new Date(f+'T00:00:00'),dw=d0.getDay();d0.setDate(d0.getDate()-(dw===0?6:dw-1));for(let i=0;i<7;i++){const d=new Date(d0);d.setDate(d0.getDate()+i);lista.push(isoD(d));}}
+  else lista.push(f);
+  lista.forEach(x=>{if(!OTP_EXC.includes(x))OTP_EXC.push(x);});
+  el('u-otp-exc').value='';if(el('u-otp-exc-sem'))el('u-otp-exc-sem').checked=false;renderOtpExc();
+});
 el('u-otp-fec-add')?.addEventListener('click',()=>{
   const f=el('u-otp-fec').value;if(!f){toast('Elige la fecha','err');return;}
   if(!OTP_FECHAS.includes(f))OTP_FECHAS.push(f);
   el('u-otp-fec').value='';renderOtpFechas();
 });
-el('u-otp-on').addEventListener('change',()=>{el('u-otp-row').style.display=el('u-otp-on').checked?'block':'none';if(!el('u-otp-on').checked){OTP_FECHAS=[];el('u-otp-nom').value='';renderOtpFechas();}});
+el('u-otp-on').addEventListener('change',()=>{el('u-otp-row').style.display=el('u-otp-on').checked?'block':'none';
+  if(el('u-otp-on').checked){if(!document.querySelector('.u-otp-dia:checked')&&!OTP_FECHAS.length)document.querySelectorAll('.u-otp-dia').forEach(cb=>{cb.checked=['1','2','3','4','5'].includes(cb.value);});} // por defecto Lun–Vie
+  else{OTP_FECHAS=[];OTP_EXC=[];el('u-otp-nom').value='';document.querySelectorAll('.u-otp-dia').forEach(cb=>cb.checked=false);renderOtpFechas();renderOtpExc();}});
 el('u-pf-on').addEventListener('change',()=>{el('u-pf-row').style.display=el('u-pf-on').checked?'block':'none';if(!el('u-pf-on').checked){document.querySelectorAll('.u-pf-dia').forEach(cb=>cb.checked=false);PF_FECHAS=[];renderPfFechas();}});
 
 // ── USUARIOS: modal "Nuevo usuario / Editar usuario" ──────────────────────────────────────────
@@ -9828,7 +9886,7 @@ function clearUserForm(){
   if(el('u-rol'))el('u-rol').value='Colaborador';
   el('u-te-on').checked=false;el('u-te-row').style.display='none';el('u-pf-on').checked=false;el('u-pf-row').style.display='none';el('u-sinacum').checked=false;
   document.querySelectorAll('.u-pf-dia').forEach(cb=>cb.checked=false);PF_FECHAS=[];try{renderPfFechas();}catch(e){}
-  OTP_FECHAS=[];if(el('u-otp-on')){el('u-otp-on').checked=false;el('u-otp-row').style.display='none';el('u-otp-nom').value='';try{renderOtpFechas();}catch(e){}}
+  OTP_FECHAS=[];OTP_EXC=[];document.querySelectorAll('.u-otp-dia').forEach(cb=>cb.checked=false);if(el('u-otp-on')){el('u-otp-on').checked=false;el('u-otp-row').style.display='none';el('u-otp-nom').value='';try{renderOtpFechas();renderOtpExc();}catch(e){}}
   if(el('bita-list'))el('bita-list').innerHTML='';if(el('bita-resumen'))el('bita-resumen').textContent='';
   ['bita-desde','bita-hasta','bita-nota'].forEach(id=>{if(el(id))el(id).value='';});
 }
@@ -9876,7 +9934,7 @@ el('btn-save-user').addEventListener('click',async()=>{
   const meta={...prev,nombre,user,cedula:el('u-ced').value.trim()||'',email:el('u-email').value.trim()||prev.email||'',rol:el('u-rol').value||'Colaborador',
     tarifa:{regular:parseFloat(el('u-tr').value||20)||20,domingo:parseFloat(el('u-td').value||25)||25,feriado:parseFloat(el('u-tf').value||30)||30,especial:especialOn?(parseFloat(el('u-te').value||0)||0):0},
     pagoFijo:{activo:pfOn&&(pfDias.length>0||PF_FECHAS.length>0),dias:pfDias,fechas:pfOn?PF_FECHAS.slice():[]},sinAcumulado:el('u-sinacum').checked,
-    otraPlanilla:{activo:el('u-otp-on').checked&&OTP_FECHAS.length>0,nombre:(el('u-otp-nom').value||'').trim()||'GPH',fechas:el('u-otp-on').checked?OTP_FECHAS.slice():[]},
+    otraPlanilla:(()=>{const on=el('u-otp-on').checked,dias=on?[...document.querySelectorAll('.u-otp-dia:checked')].map(c=>parseInt(c.value)):[];return{activo:on&&(OTP_FECHAS.length>0||dias.length>0),nombre:(el('u-otp-nom').value||'').trim()||'GPH',fechas:on?OTP_FECHAS.slice():[],dias,excepciones:on?OTP_EXC.slice():[]};})(),
     profileUrl:prev.profileUrl||'',fechaInicio:finicio};
   await setUser(user,meta);
   // Si existe una selección personalizada de "colaboradores activos" (Vista semanal →
