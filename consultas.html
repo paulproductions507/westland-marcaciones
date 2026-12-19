@@ -4777,28 +4777,38 @@ let PM={},EMB={},palOn=false,palOpen=null,PBO={},palOff=null,PMISS={},keepScan=n
      "sin correo": no deben generar ningún correo de recibido.
    - Los despachados después NO llevan sc, para que el envío automático de correos (siguiente fase) sí los notifique.
    - Se omiten los despachos que solo llevan palets de cliente (CL-): esos se reciben con el correo .eml. */
-const AUTOREC_MIN=90;let AUTOREC_T0=null,AUTOREC_BUSY=false;
+const AUTOREC_MIN=90,AUTOREC_H1=8,AUTOREC_H2=18;let AUTOREC_T0=null,AUTOREC_BUSY=false;const AUTOREC_ERR=new Set();
+// Hora en que se da por recibido: despacho + 90 min, SIEMPRE dentro del horario de la bodega (8:00–18:00).
+// Despachado después de las 6 pm → al día siguiente a las 8:00 + 90 min.
+function autoRecTs(dts){const d=new Date(dts),ap=new Date(d),cl=new Date(d);ap.setHours(AUTOREC_H1,0,0,0);cl.setHours(AUTOREC_H2,0,0,0);
+  if(dts>=cl.getTime()){ap.setDate(ap.getDate()+1);return ap.getTime()+AUTOREC_MIN*60000}
+  return Math.min(Math.max(dts+AUTOREC_MIN*60000,ap.getTime()),cl.getTime())}
 async function autoRecibir(){
   if(AUTOREC_BUSY||!ISADM||!USER)return;AUTOREC_BUSY=true;
   try{
     const now=Date.now();
+    try{await pmxLoad()}catch(x){}   // sin los palets cargados el despacho se saltaba para siempre
     const due=Object.entries(EMB).filter(([id,e])=>{
-      if(!e||!e.desp||!e.desp.ts||e.rcv||e.rec||now-e.desp.ts<AUTOREC_MIN*60000)return false;
+      if(!e||!e.desp||!e.desp.ts||e.rcv||e.rec||now<autoRecTs(e.desp.ts))return false;
       if(cmpRc(e,true)!==null)return false;               // ya recibido, o aún sin datos de sus palets
       const ps=embCalc(e).cams.flatMap(c=>c.pals);
       return !ps.length||!ps.every(pl=>(PM[pl.id]||PMX[pl.id]||{}).cl);   // solo-cliente se recibe por .eml
     });
-    if(!due.length)return;
-    if(AUTOREC_T0===null){const r=await runTransaction(R(db,`${PB}/cfg_autorec`),c=>c||{t0:Date.now(),by:USER});AUTOREC_T0=((r.snapshot&&r.snapshot.val())||{}).t0||Date.now()}
+    if(due.length&&AUTOREC_T0===null){const r=await runTransaction(R(db,`${PB}/cfg_autorec`),c=>c||{t0:Date.now(),by:USER});AUTOREC_T0=((r.snapshot&&r.snapshot.val())||{}).t0||Date.now()}
     let n=0;
     for(const [id,e] of due){
-      const rcv={ts:e.desp.ts+AUTOREC_MIN*60000,by:'Recepción automática',auto:1};
+      const rcv={ts:autoRecTs(e.desp.ts),by:'Recepción automática',auto:1};
       if(e.desp.ts<AUTOREC_T0)rcv.sc=1;
       await update(R(db,`${PB}/emb/${id}`),{rcv});n++;
       for(let i=0;i<20&&!(EMB[id]&&EMB[id].rcv);i++)await new Promise(r=>setTimeout(r,250));
       if(EMB[id]&&EMB[id].cmp)await cmpPublish(id,true);   // el portal del comprador pasa a RECIBIDO
     }
     if(n)toast('📥 Recepción automática: '+n+' packing list marcado(s) como recibido(s)');
+    // Correo de RECIBIDO automático (una sola vez por despacho; los marcados "sin correo" y los de más de 48 h no se notifican)
+    for(const [id,e] of Object.entries(EMB)){
+      if(!e||!e.rcv||!e.rcv.auto||e.rcv.sc||e.mailR||Date.now()-(e.rcv.ts||0)>172800000)continue;
+      try{await embMailRecibido(id)}catch(err){console.warn('embMailRecibido',id,err);if(!AUTOREC_ERR.has(id)){AUTOREC_ERR.add(id);toast('⚠ No salió el correo de recibido de '+(e.num||id)+': '+(err.text||err.message||err),'err',8000)}}
+    }
   }catch(err){console.warn('autoRecibir',err)}finally{AUTOREC_BUSY=false}
 }
 setTimeout(autoRecibir,15000);setInterval(autoRecibir,60000);
@@ -5205,10 +5215,10 @@ function cmpFiles(id,ms){return new Promise(async res=>{let ifr,done=false,tm;
   window.addEventListener('message',h);tm=setTimeout(()=>fin({err:'tiempo agotado generando el Excel y el PDF'}),ms||70000);
   try{const tok=await cmpTok();ifr=document.createElement('iframe');ifr.style.cssText='position:fixed;left:-99999px;top:0;width:1280px;height:900px;border:0;visibility:hidden';ifr.src=cmpUrl(tok)+'/'+id+'/auto';document.body.appendChild(ifr)}catch(e){fin({err:e.message||String(e)})}})}
 /* Envío del despacho por Power Automate: aviso en el cuerpo + Excel y PDF del comprador adjuntos */
-async function embEnviarCorreo(id,to,cc,auto,sel){const e=EMB[id];if(!e)return false;const c=embCalc(e);
+async function embEnviarCorreo(id,to,cc,auto,sel,rcvM){const e=EMB[id];if(!e)return false;const c=embCalc(e);
   const mx=sel==='mixto'||sel==='ambos',sal=mx?'estimados Alex, Mario y equipos':sel==='alex'?'estimado Alex y equipo':sel==='mario'?'estimado Mario y equipo':'estimado comprador y equipo';
   let reparto='';
-  if(mx){toast('Revisando los departamentos del despacho…','',5000);const pl=await cmpBuild(id,e);
+  if(mx&&!rcvM){toast('Revisando los departamentos del despacho…','',5000);const pl=await cmpBuild(id,e);
     for(let g=0;g<3;g++){const pend=embDeptosPend(pl);if(!pend.length)break;
       if(!await embAskDeptos(pend)){const er=new Error('Envío mixto cancelado: faltó asignar el departamento de '+pend.length+' línea(s). Vuelve a enviar con «✉ Enviar correo».');er.text=er.message;er.cancel=true;throw er}}
     const Rp=embReparto(pl);if(Rp)reparto=embRepartoHTML(Rp,await compCfg())}
@@ -5216,13 +5226,24 @@ async function embEnviarCorreo(id,to,cc,auto,sel){const e=EMB[id];if(!e)return f
   let files=[],nota='';const r=await cmpFiles(id);
   if(r&&r.files&&r.files.length)files=r.files;
   else{try{const adj=await embXlsx(id,e);files=[{name:adj.name,contentBytes:adj.b64}];nota=' (Excel/PDF del comprador no disponibles: '+((r&&r.err)||'sin respuesta')+'; va el Excel del packing list)'}catch(x){files=[]}}
-  const subject=`Despacho ${e.num} · ${c.cams.length} camión(es) · ${c.tb} bultos · ${c.tp} piezas`+(mx?' · Mixto (Alex + Mario)':'');
-  const intro=files.length?`<div style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 12px">Buen día, ${sal}: este despacho${mx?' lleva mercancía de ambos compradores (correo mixto)':''}. Adjuntamos ${files.length>1?'el Excel y el PDF':'el Excel'} con el detalle por producto.</div>`:'';
+  const fdR=ts=>new Date(ts).toLocaleDateString('es',{day:'numeric',month:'long',year:'numeric'});
+  const subject=rcvM?`Despacho ${e.num} · Recibido en Bodega CDF · ${c.tb} bultos · ${c.tp} piezas`:`Despacho ${e.num} · ${c.cams.length} camión(es) · ${c.tb} bultos · ${c.tp} piezas`+(mx?' · Mixto (Alex + Mario)':'');
+  const intro=rcvM?`<div style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 12px">Buen día, ${sal}: les informamos que el despacho ${e.num} fue <b>RECIBIDO</b> en la Bodega CDF el ${fdR(e.rcv.ts)} (recepción automática). Había salido el ${fdR(e.desp.ts)}.${files.length?' Adjuntamos '+(files.length>1?'el Excel y el PDF':'el Excel')+' con el detalle por producto.':''}</div>`:files.length?`<div style="font-family:Arial,sans-serif;font-size:14px;margin:0 0 12px">Buen día, ${sal}: este despacho${mx?' lleva mercancía de ambos compradores (correo mixto)':''}. Adjuntamos ${files.length>1?'el Excel y el PDF':'el Excel'} con el detalle por producto.</div>`:'';
   toast('Enviando por Power Automate…');
   const via=await paEnviar({to,cc,subject,html:intro+reparto+embHTML(e),periodo:e.num,attachments:files},'despacho');
-  await update(R(db,PB),{[`emb/${id}/st`]:'enviado',[`emb/${id}/mail`]:{to,cc,ts:Date.now(),u:NAME,adj:files.length,np:1,via,auto:!!auto},'cfg/to':to,'cfg/cc':cc});
+  await update(R(db,PB),rcvM?{[`emb/${id}/mailR`]:{to,cc,ts:Date.now(),u:'Recepción automática',adj:files.length,via}}:{[`emb/${id}/st`]:'enviado',[`emb/${id}/mail`]:{to,cc,ts:Date.now(),u:NAME,adj:files.length,np:1,via,auto:!!auto},'cfg/to':to,'cfg/cc':cc});
   toast((auto?'✅ Correo del despacho enviado automáticamente':'✅ Correo enviado')+(files.length>1?' con Excel y PDF adjuntos':files.length?' con Excel adjunto':' (sin adjuntos)')+nota,'',7000);return true}
 /* Al completar el despacho (botón Despachar) sale solo, a los destinatarios guardados; si aún no hay, se guardan la primera vez con ✉ Enviar correo */
+async function embMailRecibido(id){const e=EMB[id];if(!e||!e.desp||!e.rcv)return false;
+  const cl=await runTransaction(R(db,`${PB}/emb/${id}/mailR`),c=>c?undefined:{ts:Date.now(),u:'Recepción automática',pend:1});
+  if(!cl.committed)return false;   // otro administrador ya lo está enviando o ya salió
+  const liberar=()=>set(R(db,`${PB}/emb/${id}/mailR`),null).catch(()=>{});
+  const sel=e.envA;let to='',cc='';
+  if(sel==='ninguno'){await update(R(db,`${PB}/emb/${id}/mailR`),{skip:1,pend:null});return false}   // se despachó sin correo: tampoco avisa el recibido
+  if(sel){const C=await compCfg(),r=compRecip(sel,C);to=r.to;cc=r.cc}
+  else{let cfg={};try{cfg=(await get(R(db,PB+'/cfg'))).val()||{}}catch(x){}if(cfg.auto===false){await liberar();return false}to=cfg.to||'';cc=cfg.cc||''}
+  if(!/.+@.+/.test(to)){await liberar();return false}
+  try{await embEnviarCorreo(id,to,cc,true,sel,true);return true}catch(err){await liberar();throw err}}
 async function embAutoMail(id){const e=EMB[id];if(!e||!e.desp)return;
   const sel=e.envA;
   if(sel==='ninguno'){toast('✉ Despachado sin correo (así lo elegiste). Cuando quieras, usa «✉ Enviar correo».','',6000);return}
