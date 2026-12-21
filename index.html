@@ -1029,6 +1029,13 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
             </div>
             <button class="btn bp bsm" id="btn-add-fer" style="width:auto;margin-top:4px">➕ Agregar</button>
             <div id="fer-list" style="margin-top:9px"></div>
+            <div style="margin-top:12px;border-top:1px solid var(--bd);padding-top:10px">
+              <div class="fg"><label>Personal del feriado</label><select class="fc" id="fb-fecha"></select></div>
+              <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" id="fb-base" checked> 💰 Pagar salario base (sin descuento por tardanza)</label>
+              <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mt)"><input type="checkbox" id="fb-todos"> Marcar todos</label>
+              <div id="fb-users" style="max-height:240px;overflow:auto;margin:6px 0"></div>
+              <button type="button" class="btn bp bsm" id="fb-save" style="width:auto">💾 Guardar personal</button>
+            </div>
           </div></div>
 
           <div class="asec"><div class="ashdr" data-ac="ac-turnos"><span>🔀 Turnos de trabajo</span><span class="ach">▾</span></div>
@@ -5351,7 +5358,42 @@ async function renderLog(){
 async function loadRules(){try{const s=await get(R(db,RULES));if(!s.exists())return;const v=s.val();if(v.entrada)el('r-ent').value=v.entrada;if(v.salida)el('r-sal').value=v.salida;if(v.almInicio)el('r-ai').value=v.almInicio;if(v.almFin)el('r-af').value=v.almFin;if(v.tolerancia!==undefined)el('r-tol').value=v.tolerancia;}catch(e){}}
 async function loadHorario(){try{const s=await get(R(db,HOR));if(!s.exists())return;const h=s.val();if(h.dia)el('h-dia').value=h.dia;if(h.inicio)el('h-ini').value=h.inicio;if(h.fin)el('h-fin').value=h.fin;if(h.duracionAlm!==undefined)el('h-alm').value=h.duracionAlm;}catch(e){}}
 async function loadHorariosDias(){try{const s=await get(R(db,HDIAS)),c=el('horarios-list');c.innerHTML='';if(!s.exists())return;Object.entries(s.val()).forEach(([dia,h])=>{const d=document.createElement('div');d.style.cssText='padding:6px 10px;background:var(--sf);border-radius:6px;border:1px solid var(--bd);margin-bottom:5px;font-size:13px';d.textContent=`📅 ${dia}: ${h.inicio||'—'} → ${h.fin||'—'} (alm: ${h.duracionAlm||60}min)`;c.appendChild(d);});}catch(e){}}
-async function loadFeriados(){try{const s=await get(R(db,FER)),c=el('fer-list');c.innerHTML='';if(!s.exists())return;
+// Personal por feriado con salario base: reutiliza pagoFijo.fechas (sin tarifa = lee la "Tarifa feriado" del perfil).
+async function fbCargarUsuarios(){
+  const f=el('fb-fecha').value,c=el('fb-users');c.innerHTML='';el('fb-todos').checked=false;if(!f)return;
+  const us=Object.values(await getUsers()||{}).filter(u=>u&&u.user&&!u.baja&&!GERENTES.includes(u.user)).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||''));
+  if(el('fb-fecha').value!==f)return;
+  c.innerHTML=us.map(u=>{const pf=u.pagoFijo||{},e=pf.activo&&(pf.fechas||[]).find(x=>x&&x.fecha===f),t=u.tarifa||{},m=(e&&+e.tarifa>0)?+e.tarifa:+(t.feriado||t.regular||20);
+    return `<label style="display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:13px"><input type="checkbox" class="fb-u" value="${escHtml(u.user)}" data-on="${e?1:0}" ${e?'checked':''}><span style="flex:1">${escHtml(u.nombre||u.user)}</span><b>$${m.toFixed(2)}</b></label>`;}).join('');
+}
+async function fbGuardar(){
+  const f=el('fb-fecha').value;if(!f){toast('Seleccione un feriado','err');return;}
+  const base=el('fb-base').checked,btn=el('fb-save');btn.disabled=true;
+  try{
+    const us=await getUsers();let n=0;
+    for(const cb of document.querySelectorAll('.fb-u')){
+      const on=base&&cb.checked;if(on===(cb.dataset.on==='1'))continue;
+      const u=Object.values(us).find(x=>x&&x.user===cb.value);if(!u)continue;
+      const pf=u.pagoFijo||{},act=!!pf.activo;
+      const fechas=(act?(pf.fechas||[]):[]).filter(x=>x&&x.fecha!==f);if(on)fechas.push({fecha:f,tarifa:0});
+      const dias=act?(pf.dias||[]):[];
+      await setUser(u.user,{...u,pagoFijo:{activo:fechas.length>0||dias.length>0,dias,fechas}});n++;
+    }
+    if(n)await addLog(`Salario base feriado ${f}: ${n} colaborador(es) actualizados (por ${CU})`);
+    toast(n?`Guardado ✓ (${n})`:'Sin cambios','ok');await fbCargarUsuarios();
+  }catch(e){toast('No se pudo guardar todo, revise la lista','err');}
+  btn.disabled=false;
+}
+function fbLlenarFechas(lista){
+  const s=el('fb-fecha'),prev=s.value,hoy=isoD(new Date());
+  s.innerHTML=lista.map(f=>`<option value="${escHtml(f.fecha)}">${escHtml(f.fecha)} — ${escHtml(f.desc||'Feriado')}</option>`).join('');
+  const prox=lista.find(f=>f.fecha>=hoy)||lista[lista.length-1];
+  s.value=lista.some(f=>f.fecha===prev)?prev:(prox?prox.fecha:'');
+  s.onchange=fbCargarUsuarios;el('fb-save').onclick=fbGuardar;
+  el('fb-todos').onchange=e=>document.querySelectorAll('.fb-u').forEach(c=>c.checked=e.target.checked);
+  fbCargarUsuarios();
+}
+async function loadFeriados(){try{const s=await get(R(db,FER)),c=el('fer-list');c.innerHTML='';fbLlenarFechas(Object.values(s.val()||{}).filter(f=>f&&f.fecha).sort((a,b)=>a.fecha.localeCompare(b.fecha)));if(!s.exists())return;
   Object.entries(s.val()).filter(([k,f])=>f&&f.fecha).sort((a,b)=>a[1].fecha.localeCompare(b[1].fecha)).forEach(([k,f])=>{
     const d=document.createElement('div');d.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--sf);border-radius:6px;border:1px solid var(--bd);margin-bottom:5px;font-size:13px';
     const sp=document.createElement('span');sp.textContent=`📅 ${f.fecha} — ${f.desc||''}`;
@@ -10350,6 +10392,8 @@ async function buildSummary(desde,hasta,applyDisc){
       const descDia=(!jornadaDia&&applyDisc&&hrs<8)?+Math.max(0,tar*(1-Math.min(hrs,8)/8)).toFixed(2):0;
       const fmt=m=>{const sg=m<0?'-':(m>0?'+':''),a=Math.abs(m);return`${sg}${Math.floor(a/60)}h ${String(a%60).padStart(2,'0')}m`;};
       summ[u].det[k]={horas:+hrs.toFixed(2),tarifaDia:tar,bruto:tar,descDia,saldoParcial,pendiente,marcCount,horasTrab:hrs.toFixed(2),diferencia:fmt(Math.round((hrs-8)*60)),marcaciones:byU[u],jornadaDia};
+      const pfF=isFer?pagoFijoDelDia(uObj,wk,true,k):null;
+      if(pfF)Object.assign(summ[u].det[k],{tarifaDia:pfF.monto,bruto:pfF.monto,descDia:0,saldoParcial:pfF.monto,pendiente:0,fijo:true});
     }
   }
   // ACUMULADO SEMANAL + DESCUENTO MANUAL CONFIRMADO — lo mismo que ya aplican Vista Semanal y
@@ -10362,7 +10406,7 @@ async function buildSummary(desde,hasta,applyDisc){
     for(const u of Object.keys(summ)){
       const uObj=allM[u]||{};
       let horcolUserCache=null;try{const hc=await get(R(db,`${HORCOL}/${u}`));horcolUserCache=hc.exists()?hc.val():{};}catch(e){horcolUserCache={};}
-      const diasOrden=uObj.sinAcumulado?[]:[...summ[u].dias].filter(k=>k>=DESCUENTO_DESDE).sort();
+      const diasOrden=uObj.sinAcumulado?[]:[...summ[u].dias].filter(k=>k>=DESCUENTO_DESDE&&!summ[u].det[k]?.fijo).sort();
       const diasInfoRaw=await Promise.all(diasOrden.map(async k=>{
         const dd=summ[u].det[k];
         if(!dd||dd.jornadaDia)return null; // jornada confirmada ese día: queda fuera, como ya estaba
