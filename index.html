@@ -1038,6 +1038,15 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
             </div>
           </div></div>
 
+          <div class="asec"><div class="ashdr" data-ac="ac-dom"><span>☀️ Domingos</span><span class="ach">▾</span></div>
+          <div class="asbdy" id="ac-dom">
+            <div style="font-size:12px;color:var(--mt);margin-bottom:8px">Se configura una vez y aplica todos los domingos, con la "Tarifa domingo" de cada usuario.</div>
+            <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0"><input type="checkbox" id="dom-base" checked> 💰 Usar salario base en vez de marcaciones</label>
+            <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mt)"><input type="checkbox" id="dom-todos"> Marcar todos</label>
+            <div id="dom-users" style="max-height:240px;overflow:auto;margin:6px 0"></div>
+            <button type="button" class="btn bp bsm" id="dom-save" style="width:auto">💾 Guardar domingos</button>
+          </div></div>
+
           <div class="asec"><div class="ashdr" data-ac="ac-turnos"><span>🔀 Turnos de trabajo</span><span class="ach">▾</span></div>
           <div class="asbdy" id="ac-turnos">
             <div style="font-size:12px;color:var(--mt);margin-bottom:10px">Crea los turnos que necesites (nombre + horario). Luego, en cada turno, elige el día de la semana y marca qué colaboradores tienen ESE turno ESE día — puedes tener turnos distintos cada día (ej. martes: 4 en Turno 1 y 4 en Turno 2; miércoles: solo Turno 1). Un colaborador solo puede tener un turno por día; si lo asignas aquí, se quita automáticamente de cualquier otro turno que tuviera ese mismo día. El domingo se configura igual, por su propia pestaña.</div>
@@ -5393,7 +5402,32 @@ function fbLlenarFechas(lista){
   el('fb-todos').onchange=e=>document.querySelectorAll('.fb-u').forEach(c=>c.checked=e.target.checked);
   fbCargarUsuarios();
 }
-async function loadFeriados(){try{const s=await get(R(db,FER)),c=el('fer-list');c.innerHTML='';fbLlenarFechas(Object.values(s.val()||{}).filter(f=>f&&f.fecha).sort((a,b)=>a.fecha.localeCompare(b.fecha)));if(!s.exists())return;
+// Domingos fijos con salario base: pagoFijo.dias incluye 0; domDesde evita recalcular domingos anteriores.
+async function domCargar(){
+  const c=el('dom-users');el('dom-todos').checked=false;
+  const us=Object.values(await getUsers()||{}).filter(u=>u&&u.user&&!u.baja&&!GERENTES.includes(u.user)).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||''));
+  c.innerHTML=us.map(u=>{const pf=u.pagoFijo||{},on=!!(pf.activo&&(pf.dias||[]).includes(0)),t=u.tarifa||{};
+    return `<label style="display:flex;gap:8px;align-items:center;padding:5px 2px;font-size:13px"><input type="checkbox" class="dom-u" value="${escHtml(u.user)}" data-on="${on?1:0}" ${on?'checked':''}><span style="flex:1">${escHtml(u.nombre||u.user)}</span><b>$${(+(t.domingo||t.regular||20)).toFixed(2)}</b></label>`;}).join('');
+  el('dom-save').onclick=domGuardar;
+  el('dom-todos').onchange=e=>document.querySelectorAll('.dom-u').forEach(x=>x.checked=e.target.checked);
+}
+async function domGuardar(){
+  const base=el('dom-base').checked,btn=el('dom-save'),hoy=isoD(new Date()),desde=addDaysISO(hoy,(7-new Date(hoy+'T00:00:00').getDay())%7);btn.disabled=true;
+  try{
+    const us=await getUsers();let n=0;
+    for(const cb of document.querySelectorAll('.dom-u')){
+      const on=base&&cb.checked;if(on===(cb.dataset.on==='1'))continue;
+      const u=Object.values(us).find(x=>x&&x.user===cb.value);if(!u)continue;
+      const pf=u.pagoFijo||{},act=!!pf.activo,fechas=act?(pf.fechas||[]):[];
+      const dias=(act?(pf.dias||[]):[]).filter(d=>d!==0);if(on)dias.push(0);
+      await setUser(u.user,{...u,pagoFijo:{activo:fechas.length>0||dias.length>0,dias,fechas,domDesde:on?desde:null}});n++;
+    }
+    if(n)await addLog(`Salario base domingos: ${n} colaborador(es) actualizados (por ${CU})`);
+    toast(n?`Guardado ✓ (${n})`:'Sin cambios','ok');await domCargar();
+  }catch(e){toast('No se pudo guardar todo, revise la lista','err');}
+  btn.disabled=false;
+}
+async function loadFeriados(){domCargar().catch(()=>{});try{const s=await get(R(db,FER)),c=el('fer-list');c.innerHTML='';fbLlenarFechas(Object.values(s.val()||{}).filter(f=>f&&f.fecha).sort((a,b)=>a.fecha.localeCompare(b.fecha)));if(!s.exists())return;
   Object.entries(s.val()).filter(([k,f])=>f&&f.fecha).sort((a,b)=>a[1].fecha.localeCompare(b[1].fecha)).forEach(([k,f])=>{
     const d=document.createElement('div');d.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--sf);border-radius:6px;border:1px solid var(--bd);margin-bottom:5px;font-size:13px';
     const sp=document.createElement('span');sp.textContent=`📅 ${f.fecha} — ${f.desc||''}`;
@@ -8092,13 +8126,14 @@ function pagoFijoDelDia(uObj,dowNum,isFer,k){
   const fe=Array.isArray(pf.fechas)&&k?pf.fechas.find(x=>x&&x.fecha===k):null;
   if(fe){const m=(+fe.tarifa>0)?+fe.tarifa:tar;return{monto:m};}
   if(!Array.isArray(pf.dias)||!pf.dias.includes(dowNum))return null;
+  if(dowNum===0&&pf.domDesde)return k<pf.domDesde?null:{monto:tar};
   if(isFer)return{monto:tar};
   const monto=(t.especial&&t.especial>0)?t.especial:tar;
   return{monto};
 }
 function pfAplicaDia(u,k,dow){
   const pf=u&&u.pagoFijo;if(!pf||!pf.activo)return false;
-  return (Array.isArray(pf.dias)&&pf.dias.includes(dow))||(Array.isArray(pf.fechas)&&pf.fechas.some(x=>x&&x.fecha===k));
+  return (Array.isArray(pf.dias)&&pf.dias.includes(dow)&&!(dow===0&&pf.domDesde&&k<pf.domDesde))||(Array.isArray(pf.fechas)&&pf.fechas.some(x=>x&&x.fecha===k));
 }
 function pfActivoRango(u,isoList,dias){return isoList.some((k,i)=>pfAplicaDia(u,k,dias[i].getDay()));}
 
@@ -9975,7 +10010,7 @@ el('btn-save-user').addEventListener('click',async()=>{
   const pfDias=pfOn?Array.from(document.querySelectorAll('.u-pf-dia:checked')).map(cb=>parseInt(cb.value)):[];
   const meta={...prev,nombre,user,cedula:el('u-ced').value.trim()||'',email:el('u-email').value.trim()||prev.email||'',rol:el('u-rol').value||'Colaborador',
     tarifa:{regular:parseFloat(el('u-tr').value||20)||20,domingo:parseFloat(el('u-td').value||25)||25,feriado:parseFloat(el('u-tf').value||30)||30,especial:especialOn?(parseFloat(el('u-te').value||0)||0):0},
-    pagoFijo:{activo:pfOn&&(pfDias.length>0||PF_FECHAS.length>0),dias:pfDias,fechas:pfOn?PF_FECHAS.slice():[]},sinAcumulado:el('u-sinacum').checked,
+    pagoFijo:{activo:pfOn&&(pfDias.length>0||PF_FECHAS.length>0),dias:pfDias,fechas:pfOn?PF_FECHAS.slice():[],domDesde:pfDias.includes(0)?(prev.pagoFijo?.domDesde||null):null},sinAcumulado:el('u-sinacum').checked,
     otraPlanilla:(()=>{const on=el('u-otp-on').checked,dias=on?[...document.querySelectorAll('.u-otp-dia:checked')].map(c=>parseInt(c.value)):[];return{activo:on&&(OTP_FECHAS.length>0||dias.length>0),nombre:(el('u-otp-nom').value||'').trim()||'GPH',fechas:on?OTP_FECHAS.slice():[],dias,excepciones:on?OTP_EXC.slice():[]};})(),
     profileUrl:prev.profileUrl||'',fechaInicio:finicio};
   await setUser(user,meta);
@@ -10392,7 +10427,7 @@ async function buildSummary(desde,hasta,applyDisc){
       const descDia=(!jornadaDia&&applyDisc&&hrs<8)?+Math.max(0,tar*(1-Math.min(hrs,8)/8)).toFixed(2):0;
       const fmt=m=>{const sg=m<0?'-':(m>0?'+':''),a=Math.abs(m);return`${sg}${Math.floor(a/60)}h ${String(a%60).padStart(2,'0')}m`;};
       summ[u].det[k]={horas:+hrs.toFixed(2),tarifaDia:tar,bruto:tar,descDia,saldoParcial,pendiente,marcCount,horasTrab:hrs.toFixed(2),diferencia:fmt(Math.round((hrs-8)*60)),marcaciones:byU[u],jornadaDia};
-      const pfF=isFer?pagoFijoDelDia(uObj,wk,true,k):null;
+      const pfF=(isFer||(wk===0&&uObj.pagoFijo?.domDesde)||(wk===0&&(uObj.pagoFijo?.fechas||[]).some(x=>x&&x.fecha===k)))?pagoFijoDelDia(uObj,wk,isFer,k):null;
       if(pfF)Object.assign(summ[u].det[k],{tarifaDia:pfF.monto,bruto:pfF.monto,descDia:0,saldoParcial:pfF.monto,pendiente:0,fijo:true});
     }
   }
