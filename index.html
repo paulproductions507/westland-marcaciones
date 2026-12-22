@@ -2486,7 +2486,7 @@ const JORNADA_FLEX=["provira","aalvarado","ihceballos","jthomas"];
 
 // ROLES
 const SUPERADMIN="provira";
-const ADMINS=["provira","aalvarado","ihceballos"];
+const ADMINS=["provira","aalvarado","ihceballos","jvergara"];
 // SUPER ADMINISTRADORES: pueden crear, editar y dar de baja (eliminar) usuarios. Para agregar o quitar uno, edita solo esta lista.
 const SUPERADMINS=["provira","ihceballos","aalvarado"];
 const esSuperAdmin=u=>SUPERADMINS.includes(u);
@@ -2582,7 +2582,7 @@ async function cfgCorreo(){
 let _dbxSeq=0;
 // Mismo puente que el correo a RRHH: arma el .json y lo sube a Dropbox; Power Automate lo detecta y envía el correo.
 async function enviarPorDropbox(m,etq){
-  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:etq||'correo',modo:etq||'correo',por:CU||''};
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:etq||'correo',modo:etq||'correo',por:CU||'',adjuntos:m.adjuntos||[]};
   if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
   const n=new Date(),z=x=>String(x).padStart(2,'0');
   const stamp=`${n.getFullYear()}${z(n.getMonth()+1)}${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}_${++_dbxSeq}`;
@@ -2591,10 +2591,25 @@ async function enviarPorDropbox(m,etq){
   catch(err){const e=new Error('No se pudo subir a Dropbox: '+(err.message||err));e.text=e.message;throw e;}
   return true;
 }
+// Excel adjunto de RRHH: se arma desde el mismo HTML del correo, así muestra exactamente lo mismo que ve RRHH.
+function excelDesdeCorreo(html,nombre){
+  if(!window.XLSX)throw new Error('El módulo de Excel aún no carga; intenta de nuevo');
+  const doc=new DOMParser().parseFromString(html,'text/html'),aoa=[];
+  const texto=n=>{const w=doc.createTreeWalker(n,NodeFilter.SHOW_TEXT),o=[];while(w.nextNode()){const t=w.currentNode.nodeValue.trim();if(t)o.push(t);}return o.join(' ');};
+  [...doc.querySelectorAll('table')].filter(t=>!t.querySelector('table')).forEach(t=>{
+    [...t.rows].forEach(r=>{const fila=[];[...r.cells].forEach(c=>{const v=texto(c);fila.push(/^\$\s?[\d,]+\.\d{2}$/.test(v)?Number(v.replace(/[$,\s]/g,'')):v);for(let i=1;i<c.colSpan;i++)fila.push('');});aoa.push(fila);});
+    aoa.push([]);
+  });
+  if(!aoa.length)throw new Error('No hay tabla para el Excel');
+  const ws=XLSX.utils.aoa_to_sheet(aoa),wb=XLSX.utils.book_new();
+  ws['!cols']=Array.from({length:Math.max(...aoa.map(f=>f.length))},(_,i)=>({wch:i?18:30}));
+  XLSX.utils.book_append_sheet(wb,ws,'RRHH');
+  return[{Name:nombre,ContentBytes:XLSX.write(wb,{type:'base64',bookType:'xlsx'})}];
+}
 async function enviarCorreo(cfg,m){
   if(!(cfg&&cfg.flowUrl)){await DBX.asegurarCentral();if(DBX.conectado())return enviarPorDropbox(m,m.tipo_envio||'correo');}
   if(!mailListo(cfg)){const e=new Error('Falta la URL del flujo de Power Automate (Panel Administrativo → Correo automático)');e.text=e.message;throw e;}
-  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es')};
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:m.from_name||'Notificaciones Westland',replyTo:m.reply_to||'',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),adjuntos:m.adjuntos||[]};
   if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
   let resp;
   try{resp=await fetch(cfg.flowUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)});}
@@ -6108,7 +6123,7 @@ setInterval(()=>DBX.pintar(),4000);
 
 // Arma el .json del correo y lo sube a Dropbox (si está conectado) o lo descarga (respaldo). Devuelve 'dropbox' | 'descarga'.
 async function descargarCorreoArchivo(m,tipo,modo,desde,hasta){
-  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:'Notificaciones Westland',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:tipo||'',modo:modo||'',por:CU||''};
+  const payload={to:mailLista(m.to_email),cc:mailLista(m.cc_email),subject:m.subject||'',html:m.html_content||m.message||'',from:MAIL_REMITENTE,fromName:'Notificaciones Westland',periodo:m.periodo||'',timestamp:m.timestamp||new Date().toLocaleString('es'),tipo:tipo||'',modo:modo||'',por:CU||'',adjuntos:m.adjuntos||[]};
   if(!payload.to){const e=new Error('No hay correo destino');e.text=e.message;throw e;}
   const n=new Date(),z=x=>String(x).padStart(2,'0');
   const stamp=`${n.getFullYear()}${z(n.getMonth()+1)}${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}`;
@@ -6180,6 +6195,7 @@ async function sendEmailReport(tipo,periodo,cfgOverride){
     const subjectBase=tipo==='rrhh'?('Asistencia RRHH Dpto. Juguetería Westland Nivel 300 · '+fmtFechaLarga(desde)+' al '+fmtFechaLarga(hasta)):('Marcaciones Dpto. Juguetería Westland Nivel 300 · '+desde+' al '+hasta);
     const subject=(tipo==='rrhh'&&cfg.modoRRHH==='oficial')?('Re: '+subjectBase):subjectBase;
     const tParams={to_email:cfg.para,cc_email:cfg.cc||'',subject,html_content:htmlTable,message:htmlTable,saludo:sal,periodo:desde+' al '+hasta,timestamp:new Date().toLocaleString('es')};
+    if(tipo==='rrhh'){try{tParams.adjuntos=excelDesdeCorreo(htmlTable,`Asistencia_RRHH_${desde}_${hasta}.xlsx`);}catch(e){console.warn('excel rrhh',e);toast('⚠️ El correo saldrá sin Excel: '+e.message,'err',8000);}}
     let sent=false;
     if(cfg.modoArchivo){cfg._via=await descargarCorreoArchivo(tParams,tipo,cfg.modoRRHH,desde,hasta);sent=true;}
     else{await enviarCorreo(cfg,tParams);sent=true;}

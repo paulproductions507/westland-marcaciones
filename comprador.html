@@ -369,7 +369,7 @@ function render(){
 const sortRows=a=>[...a].sort((x,y)=>String(x.t).localeCompare(String(y.t),'es',{numeric:true})||String(x.tr).localeCompare(String(y.tr),'es',{numeric:true})||String(x.p).localeCompare(String(y.p),'es',{numeric:true}));
 async function excel(out){let FILE=null;
   if(!window.ExcelJS){alert('No cargó la librería de Excel. Revisa tu conexión.');return}
-  const b=$('xl');b.disabled=true;
+  const b=$('xl')||{};b.disabled=true;
   try{
     const v=PL,tp=Math.max(1,v.tp||0),wb=new ExcelJS.Workbook();wb.creator='Westland';wb.created=new Date();
     const NAVY='FF06303A',PET='FF08404C',LIGHT='FFEAF1F8',ZEB='FFF5F8FC',W='FFFFFFFF',GR='FF5A6B7A',LN='FFC9D6E4';
