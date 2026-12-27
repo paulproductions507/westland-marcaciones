@@ -40,6 +40,9 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPro
   --r:14px;--rs:8px;--sh:0 8px 32px rgba(0,0,0,.35);
   --t:.18s cubic-bezier(.4,0,.2,1);
 }
+:root[data-theme="light"]{--bg:#f2f6f8;--sf:#fff;--sf2:#e4edf1;--bd:rgba(6,48,58,.16);--ac:#007f6b;--tx:#0f2a33;--mt:#4d6870;--sh:0 8px 24px rgba(6,48,58,.12)}
+[data-theme="light"] .ashdr,[data-theme="light"] .tabbar{background:var(--sf2)}
+[data-theme="light"] :is(input,select,textarea){background:#fff;color:var(--tx);color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;overflow-x:hidden;width:100%}
 body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden;width:100%}
@@ -870,7 +873,14 @@ body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(-
             </div></div>
           </div></div>
 
-          <div class="asec" id="sec-invitados"><div class="ashdr" data-ac="ac-inv"><span>🧑‍🤝‍🧑 Colaboradores temporales</span><span class="ach">▾</span></div>
+          <details class="asec" id="sec-salbase"><summary class="ashdr"><span>💰 Salario base por fecha</span></summary><div style="padding:12px">
+<div style="display:flex;gap:6px;flex-wrap:wrap"><input type="date" id="sb-fec" class="fc"><input id="sb-mot" class="fc" placeholder="Motivo (obligatorio)"><input type="number" id="sb-tar" class="fc" placeholder="Tarifa (vacía = la del perfil)" step="0.01"></div>
+<label style="display:block;margin:8px 0"><input type="checkbox" id="sb-all" style="width:auto"> Marcar todos</label><div id="sb-users" style="max-height:240px;overflow:auto"></div>
+<button type="button" class="btn" id="sb-save" style="margin-top:8px">Aplicar a los marcados</button>
+<div style="margin-top:12px;font-size:12px">Quitar los días fijos semanales (lun a sáb) a los marcados. Antes de esta fecha se conservan en el historial: <input type="date" id="sb-hasta" class="fc"><button type="button" class="btn" id="sb-cut">Quitar días fijos</button></div>
+<div style="margin-top:12px;font-weight:700">Historial</div><div id="sb-hist" style="font-size:12px"></div></div></details>
+
+<div class="asec" id="sec-invitados"><div class="ashdr" data-ac="ac-inv"><span>🧑‍🤝‍🧑 Colaboradores temporales</span><span class="ach">▾</span></div>
           <div class="asbdy" id="ac-inv">
             <div style="font-size:11px;color:var(--mt);margin-bottom:9px;line-height:1.45">Colaboradores sin cuenta de acceso: no inician sesión. Se registran aquí y sus marcaciones las generas tú desde "🎲 Marcación aleatoria" o "✍ Marcación manual"; se guardan en la nube con tu sesión, como las demás. Cuentan en pago, vista semanal, turnos y correos.</div>
             <div class="fg2">
@@ -2766,6 +2776,8 @@ const getUsers=async()=>{
   }
   return USERS_CACHE;
 };
+// Activos + dados de baja (solo para reportes e historial)
+const getUsersHist=async(desde)=>{const s=await get(R(db,USERS_ARCH));const arch=Object.entries(s.exists()?s.val():{}).filter(([k,v])=>v&&v.user&&(!desde||!v.fechaBaja||v.fechaBaja>=desde));return{...Object.fromEntries(arch),...await getUsers()};};
 const setUser=async(k,v)=>{await set(R(db,`${USERS}/${k}`),v);invalidateUsersCache();};
 const addLog=async t=>{try{const r=push(R(db,PLOG));await set(r,{text:t,when:new Date().toISOString(),by:CU||'system'});}catch(e){}};
 // AUTO-DEPURACIÓN DE RUBROS DUPLICADOS: por regla, cada rubro (Entrada / Salida Alm. / Regreso
@@ -4146,7 +4158,7 @@ async function datosSemanaTodos(lun){
   const fer={};try{if(fsn&&fsn.exists())Object.values(fsn.val()).forEach(f=>{if(f&&f.fecha)fer[f.fecha]=f.desc||'Feriado';});}catch(e){}
   const turnos=ts.exists()?ts.val():{};
   let colab=_turnosColabCache;
-  if(!colab||!colab.length){const us=await getUsers();colab=Object.values(us||{}).filter(u=>u&&u.user&&!GERENTES.includes(u.user)).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||''));}
+  if(!colab||!colab.length){const us=await getUsersHist();colab=Object.values(us||{}).filter(u=>u&&u.user&&!GERENTES.includes(u.user)).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||''));}
   const dias=DIA_KEYS.map((dk,i)=>{
     const f=addDaysISO(lun,i),prog=diaProgramado(semD,dk),asig={};
     if(prog){Object.keys(semD[dk]).forEach(u=>{if(u!=='_meta'&&semD[dk][u])asig[u]=semD[dk][u];});}
@@ -5082,7 +5094,7 @@ window.editUser=async function(userKey){
 window.deleteUser=async function(userKey,nombre){
   if(!esSuperAdmin(CU)){toast('Solo un Super Administrador puede dar de baja usuarios','err');return;}
   if(esSuperAdmin(userKey)){toast('No se puede dar de baja a un Super Admin','err');return;}
-  if(!confirm('¿Dar de baja a '+nombre+' ('+userKey+')? Dejará de aparecer en las listas activas, pero su ficha se guarda y se puede restaurar después desde "Colaboradores dados de baja".'))return;
+  if(!confirm('¿Dar de baja a '+nombre+' ('+userKey+')? Ya no podrá marcar, pero su historial sigue saliendo en los reportes y su ficha se guarda y se puede restaurar después desde "Colaboradores dados de baja".'))return;
   try{
     const users=await getUsers();const uObj=users[userKey];if(!uObj){toast('No se encontró ese usuario','err');return;}
     await set(R(db,`${USERS_ARCH}/${userKey}`),{...uObj,fechaBaja:isoD(new Date()),porBaja:CU});
@@ -5401,7 +5413,7 @@ async function fbGuardar(){
       const pf=u.pagoFijo||{},act=!!pf.activo;
       const fechas=(act?(pf.fechas||[]):[]).filter(x=>x&&x.fecha!==f);if(on)fechas.push({fecha:f,tarifa:0});
       const dias=act?(pf.dias||[]):[];
-      await setUser(u.user,{...u,pagoFijo:{activo:fechas.length>0||dias.length>0,dias,fechas}});n++;
+      await setUser(u.user,{...u,pagoFijo:{...pf,activo:fechas.length>0||dias.length>0,dias,fechas}});n++;
     }
     if(n)await addLog(`Salario base feriado ${f}: ${n} colaborador(es) actualizados (por ${CU})`);
     toast(n?`Guardado ✓ (${n})`:'Sin cambios','ok');await fbCargarUsuarios();
@@ -5435,7 +5447,7 @@ async function domGuardar(){
       const u=Object.values(us).find(x=>x&&x.user===cb.value);if(!u)continue;
       const pf=u.pagoFijo||{},act=!!pf.activo,fechas=act?(pf.fechas||[]):[];
       const dias=(act?(pf.dias||[]):[]).filter(d=>d!==0);if(on)dias.push(0);
-      await setUser(u.user,{...u,pagoFijo:{activo:fechas.length>0||dias.length>0,dias,fechas,domDesde:on?desde:null}});n++;
+      await setUser(u.user,{...u,pagoFijo:{...pf,activo:fechas.length>0||dias.length>0,dias,fechas,domDesde:on?desde:null}});n++;
     }
     if(n)await addLog(`Salario base domingos: ${n} colaborador(es) actualizados (por ${CU})`);
     toast(n?`Guardado ✓ (${n})`:'Sin cambios','ok');await domCargar();
@@ -5790,7 +5802,7 @@ async function buildEmailSemanal(desde,hasta,nivel){
   if(fin>=ini){for(let d=new Date(ini);d<=fin;d.setDate(d.getDate()+1))dias.push(new Date(d));}
   else dias.push(ini);
   const isoList=dias.map(d=>isoD(d));
-  const users=await getUsers();
+  const users=await getUsersHist(desde);
   const todosColab=Object.values(users).filter(u=>!GERENTES.includes(u.user));
   const fs=await get(R(db,FER));const feriados=fs.exists()?Object.values(fs.val()).map(f=>f.fecha):[];
   const almGlobal=await loadAlmuerzoGlobal();
@@ -8132,26 +8144,71 @@ function otraPlanillaDe(uObj,k){
   if(Array.isArray(o.dias)&&o.dias.length&&o.dias.includes(new Date(k+'T00:00:00').getDay()))return nom; // días fijos de la semana
   return null;
 }
+const pfPrevio=(pf,k,dow)=>k?(pf.previos||[]).find(p=>k<p.hasta&&(p.dias||[]).includes(dow)&&!(dow===0&&p.domDesde&&k<p.domDesde)):undefined;
+// Quita días fijos desde "hasta" y congela la tarifa con la que se venían pagando
+function pfCortar(u,quitar,hasta){
+const pf=u.pagoFijo||{},t=u.tarifa||{},reg=t.regular||20,esp=+t.especial>0?+t.especial:0;
+const q=pf.activo?(pf.dias||[]).filter(d=>quitar.includes(d)):[];
+const tar={fer:t.feriado||reg,norm:esp||reg,dom:esp||t.domingo||reg};
+const fechas=(pf.fechas||[]).map(x=>{if(x.fecha>=hasta||+x.tarifa>0)return x;const d=new Date(x.fecha+'T00:00:00').getDay();return{...x,congelada:d===0?(t.domingo||reg):reg};});
+return{...pf,fechas,dias:(pf.dias||[]).filter(d=>!q.includes(d)),previos:q.length?[...(pf.previos||[]),{dias:q,hasta,tar,domDesde:pf.domDesde||null}]:(pf.previos||[])};
+}
 function pagoFijoDelDia(uObj,dowNum,isFer,k){
-  const pf=uObj&&uObj.pagoFijo;
-  if(!pf||!pf.activo)return null;
-  const t=uObj.tarifa||{};
+const pf=uObj&&uObj.pagoFijo;
+if(!pf||(uObj.fechaBaja&&k>uObj.fechaBaja))return null;
+const prev=pfPrevio(pf,k,dowNum);
+if(!pf.activo&&!prev)return null;
+const t=uObj.tarifa||{};
   // Tarifa del día: FERIADO manda sobre todo (usa lo registrado en el perfil), luego domingo, luego regular.
   const tar=isFer?(t.feriado||t.regular||20):(dowNum===0?(t.domingo||t.regular||20):(t.regular||20));
   // Fecha puntual configurada en el perfil (opcional, con tarifa propia opcional).
   const fe=Array.isArray(pf.fechas)&&k?pf.fechas.find(x=>x&&x.fecha===k):null;
-  if(fe){const m=(+fe.tarifa>0)?+fe.tarifa:tar;return{monto:m};}
-  if(!Array.isArray(pf.dias)||!pf.dias.includes(dowNum))return null;
-  if(dowNum===0&&pf.domDesde)return k<pf.domDesde?null:{monto:tar};
+  if(fe){const m=(+fe.tarifa>0)?+fe.tarifa:(!isFer&&fe.congelada)||tar;return{monto:m};}
+  if(!prev&&!(pf.activo&&(pf.dias||[]).includes(dowNum)))return null;
+  if(prev&&prev.tar)return{monto:isFer?prev.tar.fer:(dowNum===0?prev.tar.dom:prev.tar.norm)};
+if(dowNum===0&&pf.domDesde)return k<pf.domDesde?null:{monto:tar};
   if(isFer)return{monto:tar};
   const monto=(t.especial&&t.especial>0)?t.especial:tar;
   return{monto};
 }
 function pfAplicaDia(u,k,dow){
-  const pf=u&&u.pagoFijo;if(!pf||!pf.activo)return false;
+  const pf=u&&u.pagoFijo;if(!pf||(u.fechaBaja&&k>u.fechaBaja))return false;
+if(pfPrevio(pf,k,dow))return true;if(!pf.activo)return false;
   return (Array.isArray(pf.dias)&&pf.dias.includes(dow)&&!(dow===0&&pf.domDesde&&k<pf.domDesde))||(Array.isArray(pf.fechas)&&pf.fechas.some(x=>x&&x.fecha===k));
 }
 function pfActivoRango(u,isoList,dias){return isoList.some((k,i)=>pfAplicaDia(u,k,dias[i].getDay()));}
+
+
+// ── Salario base por fecha ──
+function pfConservar(prev,u){
+if(!prev.pagoFijo)return u;
+const nuevos=u.pagoFijo.activo?(u.pagoFijo.dias||[]):[];
+const c=pfCortar(prev,[0,1,2,3,4,5,6].filter(d=>!nuevos.includes(d)),isoD(new Date()));
+u.pagoFijo.previos=c.previos;
+u.pagoFijo.fechas=(u.pagoFijo.fechas||[]).map(x=>c.fechas.find(y=>y.fecha===x.fecha&&y.congelada)||x);
+return u;
+}
+async function sbRender(){
+const us=Object.values(await getUsers()).filter(u=>!GERENTES.includes(u.user)).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||''));
+el('sb-users').innerHTML=us.map(u=>`<label style="display:block;padding:4px 0"><input type="checkbox" class="sb-u" value="${escHtml(u.user)}" style="width:auto"> ${escHtml(u.nombre||u.user)}${(u.pagoFijo?.dias||[]).some(d=>d>0)&&u.pagoFijo.activo?' · <b>tiene días fijos</b>':''}</label>`).join('');
+const todos=Object.values(await getUsersHist());
+el('sb-hist').innerHTML=todos.flatMap(u=>(u.pagoFijo?.fechas||[]).map(f=>({u,f}))).sort((a,b)=>b.f.fecha.localeCompare(a.f.fecha)).map(({u,f})=>`<div style="padding:4px 0;border-bottom:1px solid var(--bd)">${f.fecha} · ${escHtml(u.nombre||u.user)} · ${escHtml(f.motivo||'sin motivo registrado')}${f.por?' · por '+escHtml(f.por):''}${u.fechaBaja?' · de baja':` <button type="button" data-sbdel="${escHtml(u.user)}|${f.fecha}">Quitar</button>`}</div>`).join('')||'Sin registros';
+}
+async function sbEditar(ids,fn){
+if(!esSuperAdmin(CU)){toast('Solo un Super Administrador','err');return;}
+const us=await getUsers();
+for(const id of ids){const u=us[id];if(!u)continue;const pf=fn({dias:[],fechas:[],...(u.pagoFijo||{})},u);pf.activo=!!((pf.dias||[]).length||(pf.fechas||[]).length);await setUser(id,{...u,pagoFijo:pf});}
+await addLog('Salario base actualizado: '+ids.join(', ')+' (por '+CU+')');toast('Guardado ✓','ok');await sbRender();refreshUI();
+}
+const sbSel=()=>[...document.querySelectorAll('.sb-u:checked')].map(c=>c.value);
+el('sec-salbase').addEventListener('toggle',e=>{if(e.target.open){el('sb-hasta').value=el('sb-hasta').value||isoD(new Date());sbRender();}});
+el('sb-all').onchange=e=>document.querySelectorAll('.sb-u').forEach(c=>c.checked=e.target.checked);
+el('sb-save').onclick=()=>{const fecha=el('sb-fec').value,motivo=el('sb-mot').value.trim(),tarifa=+el('sb-tar').value||0,ids=sbSel();
+if(!fecha||!motivo||!ids.length){toast('Falta fecha, motivo o usuarios','err');return;}
+sbEditar(ids,pf=>({...pf,fechas:[...(pf.fechas||[]).filter(x=>x.fecha!==fecha),{fecha,motivo,tarifa,por:CU,ts:Date.now()}]}));};
+el('sb-cut').onclick=()=>{const hasta=el('sb-hasta').value,ids=sbSel();if(!hasta||!ids.length||!confirm('¿Quitar días fijos a '+ids.length+' usuario(s) desde '+hasta+'?'))return;
+sbEditar(ids,(pf,u)=>pfCortar(u,[1,2,3,4,5,6],hasta));};
+el('sb-hist').onclick=e=>{const v=e.target.dataset.sbdel;if(!v)return;const[id,f]=v.split('|');if(confirm('¿Quitar salario base del '+f+'?'))sbEditar([id],pf=>({...pf,fechas:(pf.fechas||[]).filter(x=>x.fecha!==f)}));};
 
 // USUARIOS ACTIVOS PARA VISTA SEMANAL (guardado en localStorage + Firebase meta)
 const SEM_KEY='wl_sem_activos';
@@ -8228,7 +8285,7 @@ async function renderVistaSemanal(refDate,hastaDate){
   const etiquetas=dias.map(d=>ETQ_DOW[d.getDay()]);
   const isoList=dias.map(d=>isoD(d));
   // Load all users
-  const users=await getUsers();
+  const users=await getUsersHist(isoList[0]);
   const todosColab=Object.values(users).filter(u=>!GERENTES.includes(u.user));
   // Load historial for each day
   const histByDay={};
@@ -8240,7 +8297,7 @@ async function renderVistaSemanal(refDate,hastaDate){
   // Aplicar el filtro de "Usuarios a mostrar esta semana" (checkboxes guardados). Array vacío
   // guardado significa "todos" — si no, solo se muestran los usuarios marcados.
   const activosSel=await loadSemActivos();
-  const userList=activosSel.length?userList0.filter(u=>activosSel.includes(u.user)):userList0;
+  const userList=activosSel.length?userList0.filter(u=>u.fechaBaja||activosSel.includes(u.user)):userList0;
   const fs=await get(R(db,FER));const feriados=fs.exists()?Object.values(fs.val()).map(f=>f.fecha):[];
   const almGlobal=await loadAlmuerzoGlobal();
   // Días libres programados del rango (para mostrar la columna y marcar "Libre" a cada persona)
@@ -8467,7 +8524,7 @@ async function buildRRHHData(desde,hasta){
   if(fin>=ini){for(let d=new Date(ini);d<=fin;d.setDate(d.getDate()+1))dias.push(new Date(d));}
   else dias.push(ini);
   const isoList=dias.map(d=>isoD(d));
-  const users=await getUsers();
+  const users=await getUsersHist(desde);
   const todosColab=Object.values(users).filter(u=>!GERENTES.includes(u.user));
   const fs=await get(R(db,FER));const feriados=fs.exists()?Object.values(fs.val()).map(f=>f.fecha):[];
   const almGlobal=await loadAlmuerzoGlobal();
@@ -8482,7 +8539,7 @@ async function buildRRHHData(desde,hasta){
   // Reutiliza la misma selección de "usuarios activos" guardada por la Vista Semanal, para que
   // ambas vistas muestren siempre el mismo grupo de colaboradores sin configurarlo dos veces.
   const activosSel=await loadSemActivos();
-  const userList=activosSel.length?userList0.filter(u=>activosSel.includes(u.user)):userList0;
+  const userList=activosSel.length?userList0.filter(u=>u.fechaBaja||activosSel.includes(u.user)):userList0;
   const diasVis=isoList.map((k,i)=>({k,i,d:dias[i],etq:ETQ_DOW[dias[i].getDay()]}))
     .filter(({k,d})=>feriados.includes(k)||userList.some(u=>(libresRango[k]||{})[u.user]||(histByDay[k]||[]).some(m=>m.user===u.user)
       ||pfAplicaDia(u,k,d.getDay())));
@@ -8602,7 +8659,7 @@ async function buildRRHHDataMerged(desde,hasta,modo){
   }
   const fechasConDatos=Object.keys(wkMap);
   if(!fechasConDatos.length)return base;
-  const users=await getUsers();
+  const users=await getUsersHist(desde);
   const deudasMapM=await loadDeudasTodos();
   const ETQ_DOW=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
   fechasConDatos.forEach(fecha=>{
@@ -8676,7 +8733,7 @@ async function buildCruceDias(){
       const real=await buildRRHHData(fecha,fecha);
       const marcaronReal=new Set(real.filas.filter(f=>f.dias[0]&&f.dias[0].tipo!=='ausente').map(f=>f.user));
       esComparableComoBinario=true;
-      const users=await getUsers();
+      const users=await getUsersHist();
       const todos=new Set([...Object.keys(previo),...marcaronReal]);
       todos.forEach(uid=>{
         const esperado=!!previo[uid],marco=marcaronReal.has(uid);
@@ -8693,7 +8750,7 @@ async function buildCruceDias(){
         salida.push({fecha,label:d.label,pendiente:true,filas:[]});
         continue;
       }
-      const users=await getUsers();
+      const users=await getUsersHist();
       const todos=new Set([...Object.keys(previo),...Object.keys(oficial)]);
       todos.forEach(uid=>{
         const p=previo[uid],o=oficial[uid];
@@ -8984,7 +9041,7 @@ async function renderRRHHWkndDayList(dayKey,etapa){
   const fecha=el(`rrhh-wknd-${dayKey}`)?.value||'';
   if(!fecha){listEl.innerHTML='<div style="color:var(--mt);padding:6px 0">Elige una fecha arriba primero.</div>';return;}
   listEl.innerHTML='<div style="color:var(--mt);padding:6px 0">Cargando...</div>';
-  const users=await getUsers();
+  const users=await getUsersHist(dayKey);
   const lista=Object.values(users).filter(u=>u&&u.user&&u.nombre&&!GERENTES.includes(u.user)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   let wk=await loadWkPago(fecha,etapa);
   // Al confirmar el "oficial" por primera vez, arranca desde el previo como punto de partida.
@@ -10026,9 +10083,10 @@ el('btn-save-user').addEventListener('click',async()=>{
   const pfDias=pfOn?Array.from(document.querySelectorAll('.u-pf-dia:checked')).map(cb=>parseInt(cb.value)):[];
   const meta={...prev,nombre,user,cedula:el('u-ced').value.trim()||'',email:el('u-email').value.trim()||prev.email||'',rol:el('u-rol').value||'Colaborador',
     tarifa:{regular:parseFloat(el('u-tr').value||20)||20,domingo:parseFloat(el('u-td').value||25)||25,feriado:parseFloat(el('u-tf').value||30)||30,especial:especialOn?(parseFloat(el('u-te').value||0)||0):0},
-    pagoFijo:{activo:pfOn&&(pfDias.length>0||PF_FECHAS.length>0),dias:pfDias,fechas:pfOn?PF_FECHAS.slice():[],domDesde:pfDias.includes(0)?(prev.pagoFijo?.domDesde||null):null},sinAcumulado:el('u-sinacum').checked,
+    pagoFijo:{activo:pfOn&&(pfDias.length>0||PF_FECHAS.length>0),dias:pfDias,fechas:pfOn?PF_FECHAS.slice():[],previos:prev.pagoFijo?.previos||null,domDesde:pfDias.includes(0)?(prev.pagoFijo?.domDesde||null):null},sinAcumulado:el('u-sinacum').checked,
     otraPlanilla:(()=>{const on=el('u-otp-on').checked,dias=on?[...document.querySelectorAll('.u-otp-dia:checked')].map(c=>parseInt(c.value)):[];return{activo:on&&(OTP_FECHAS.length>0||dias.length>0),nombre:(el('u-otp-nom').value||'').trim()||'GPH',fechas:on?OTP_FECHAS.slice():[],dias,excepciones:on?OTP_EXC.slice():[]};})(),
     profileUrl:prev.profileUrl||'',fechaInicio:finicio};
+  pfConservar(prev,meta);
   await setUser(user,meta);
   // Si existe una selección personalizada de "colaboradores activos" (Vista semanal →
   // seleccionar colaboradores), un usuario nuevo puede quedar excluido en silencio de
@@ -13923,7 +13981,7 @@ async function computeManoDeObra(weekId){
   const lunes=new Date(w.ini+'T00:00:00');
   const dias=Array.from({length:6},(_,i)=>isoDateAdd(lunes,i)); // lunes a sábado
   const isoList=dias.map(d=>isoD(d));
-  const users=await getUsers();
+  const users=await getUsersHist();
   const todosColab=Object.values(users).filter(u=>!GERENTES.includes(u.user));
   const fs=await get(R(db,FER));const feriados=fs.exists()?Object.values(fs.val()).map(f=>f.fecha):[];
   const almGlobal=await loadAlmuerzoGlobal();
@@ -14188,5 +14246,7 @@ function listenLogistica(){
   }
 })();
 </script>
+<button type="button" id="tema-btn" style="position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:9000;padding:8px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);cursor:pointer">☀️/🌙 Tema</button>
+<script>(()=>{const h=document.documentElement,set=v=>h.dataset.theme=v;try{set(localStorage.getItem('wl_tema')||'dark')}catch(e){}document.getElementById('tema-btn').onclick=()=>{set(h.dataset.theme==='light'?'dark':'light');try{localStorage.setItem('wl_tema',h.dataset.theme)}catch(e){}}})()</script>
 </body>
 </html>
