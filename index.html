@@ -40,9 +40,25 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPro
   --r:14px;--rs:8px;--sh:0 8px 32px rgba(0,0,0,.35);
   --t:.18s cubic-bezier(.4,0,.2,1);
 }
-:root[data-theme="light"]{--bg:#f2f6f8;--sf:#fff;--sf2:#e4edf1;--bd:rgba(6,48,58,.16);--ac:#007f6b;--tx:#0f2a33;--mt:#4d6870;--sh:0 8px 24px rgba(6,48,58,.12)}
-[data-theme="light"] .ashdr,[data-theme="light"] .tabbar{background:var(--sf2)}
-[data-theme="light"] :is(input,select,textarea){background:#fff;color:var(--tx);color-scheme:light}
+:root[data-theme="light"]{--bg:#e6edf0;--sf:#fff;--sf2:#d8e5ea;--bd:#8da8b2;--ac:#006b59;--dn:#b81f30;--wn:#8a5200;--tx:#06222b;--mt:#34505a;--sh:0 8px 24px rgba(6,48,58,.18)}
+[data-theme="light"] body,[data-theme="light"] .scr,[data-theme="light"] #app{background:var(--bg);color:var(--tx)}
+[data-theme="light"] body::before,[data-theme="light"] body::after{display:none}
+[data-theme="light"] :is(.card,.asec,.lbox,.tabbtn){background:#fff;border:1.5px solid var(--bd);box-shadow:0 2px 8px rgba(6,48,58,.12)}
+[data-theme="light"] .tb{background:#fff;border-bottom:2px solid var(--bd)}
+[data-theme="light"] .ashdr,[data-theme="light"] th{background:var(--sf2);color:var(--tx)}
+[data-theme="light"] td,[data-theme="light"] th{border-color:var(--bd)}
+[data-theme="light"] :is(input,select,textarea){background:#fff;color:var(--tx);border:1.5px solid var(--bd);color-scheme:light}
+[data-theme="light"] ::placeholder{color:#5d757e}
+[data-theme="light"] :is(.llogo,.tb-brand) svg{background:#06303a;border-radius:18%;padding:6px}
+[data-theme="light"] :is(.llogo-name,.tb-title,h2,h3){color:var(--tx);-webkit-text-fill-color:var(--tx);text-shadow:none}
+[data-theme="light"] :is(.llogo-sub,.tb-sub,.lnk){color:var(--ac);opacity:1}
+[data-theme="light"] .bp{background:#006b59;color:#fff}
+[data-theme="light"] .bg{border:1.5px solid var(--bd);color:var(--tx)}
+[data-theme="light"] .tabbtn{color:var(--tx)}
+[data-theme="light"] .tabbtn.active{background:#006b59;color:#fff;border-color:#006b59}
+#tema-btn{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:10px;z-index:100000;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--bd);background:var(--sf);color:var(--tx);font-size:20px;line-height:1;cursor:pointer}
+.tb{padding-right:56px!important}
+[data-theme="light"] .tb-brand svg{width:40px;height:40px;padding:3px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;overflow-x:hidden;width:100%}
 body{font-family:'DM Sans',system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden;width:100%}
@@ -14246,7 +14262,7 @@ function listenLogistica(){
   }
 })();
 </script>
-<button type="button" id="tema-btn" style="position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:9000;padding:8px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);cursor:pointer">☀️/🌙 Tema</button>
+<button type="button" id="tema-btn" title="Tema claro / oscuro" aria-label="Cambiar tema">⚙</button>
 <script>(()=>{const h=document.documentElement,set=v=>h.dataset.theme=v;try{set(localStorage.getItem('wl_tema')||'dark')}catch(e){}document.getElementById('tema-btn').onclick=()=>{set(h.dataset.theme==='light'?'dark':'light');try{localStorage.setItem('wl_tema',h.dataset.theme)}catch(e){}}})()</script>
 </body>
 </html>
